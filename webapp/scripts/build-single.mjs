@@ -60,6 +60,14 @@ for (const match of [...html.matchAll(/<link rel="icon"[^>]*href="([^"]+)"[^>]*\
   );
 }
 
+// Keep the touch icon self-contained as well.
+for (const match of [...html.matchAll(/<link rel="apple-touch-icon"[^>]*href="([^"]+)"[^>]*\/?>/g)]) {
+  const data = Buffer.from(await assetFile(match[1])).toString('base64');
+  html = html.replace(match[0], () =>
+    `<link rel="apple-touch-icon" href="data:image/png;base64,${data}" />`,
+  );
+}
+
 // Anything still fetched from a path would 404 when the page is a lone file.
 const leftoverRefs = [...html.matchAll(/(?:src|href)="(\.?\/[^"]*)"/g)].map((m) => m[1]);
 if (leftoverRefs.length > 0) {

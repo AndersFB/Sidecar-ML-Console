@@ -1,18 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sidecar ML">
   <defs>
-    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="200" y1="844" x2="900" y2="84">
-      <stop offset="0" stop-color="#4f46e5"/>
-      <stop offset="1" stop-color="#22d3ee"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#232767" />
+      <stop offset=".55" stop-color="#152246" />
+      <stop offset="1" stop-color="#0f3244" />
+    </linearGradient>
+    <linearGradient id="phone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#426ee8" />
+      <stop offset="1" stop-color="#3b93ea" />
     </linearGradient>
   </defs>
-  <rect width="1024" height="1024" rx="228" fill="#0b1020"/>
-  <rect x="268" y="240" width="330" height="552" rx="76" fill="none" stroke="url(#g)" stroke-width="44"/>
-  <line x1="380" y1="718" x2="486" y2="718" stroke="url(#g)" stroke-width="30" stroke-linecap="round"/>
-  <path fill="url(#g)" d="M433 368 L457 440 L529 464 L457 488 L433 560 L409 488 L337 464 L409 440 Z"/>
-  <g fill="none" stroke="url(#g)" stroke-width="44" stroke-linecap="round">
-    <path d="M756.2 331.4 A118 118 0 0 0 707.4 171.8"/>
-    <path d="M828.6 369.9 A200 200 0 0 0 745.9 99.4"/>
-    <path d="M901 408.4 A282 282 0 0 0 784.4 27"/>
+  <rect width="64" height="64" rx="14" fill="url(#tile)" />
+  <rect x="13" y="14" width="22" height="36" rx="7" fill="none" stroke="url(#phone)" stroke-width="6" />
+  <path d="M24 23 Q26.2 27.8 30.5 30 Q26.2 32.2 24 37 Q21.8 32.2 17.5 30 Q21.8 27.8 24 23Z" fill="#3c82e9" />
+  <g fill="none" stroke="#26c7ed" stroke-width="5" stroke-linecap="round">
+    <path d="M43.1 16.2 A8 8 0 0 1 48.8 24.6" />
+    <path d="M42.1 9.6 A14.5 14.5 0 0 1 55.4 25.5" />
   </g>
-  <circle cx="652" cy="276" r="30" fill="url(#g)"/>
 </svg>
