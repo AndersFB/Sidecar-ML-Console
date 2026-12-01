@@ -133,7 +133,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 404 | `not_found` | Unknown path |
 | 405 | `method_not_allowed` | Known path, wrong method |
 | 413 | `payload_too_large` | Body exceeds 50 MB |
-| 429 | `busy` | The on-device model is rate-limiting |
+| 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), or the on-device model is rate-limiting |
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |
 | 503 | `capability_unavailable` | The capability can't run on this device — `message` says why |
@@ -151,9 +151,10 @@ show the `reason` the phone reports.
 
 Heavy models process a bounded number of requests at a time (vision runs two
 concurrently; chat, speech, sound, Shazam and image generation one each).
-Extra requests queue server-side rather than fail — allow generous client
-timeouts. Chat can additionally answer `429 busy` when the on-device model
-rate-limits itself.
+An extra request waits up to 10 seconds for its turn, then gets `429 busy`
+(retry shortly). A request that has its turn can still take long — allow
+generous client timeouts. Chat can additionally answer `429 busy` when the
+on-device model rate-limits itself.
 
 For continuous use — streaming camera frames to a vision endpoint — don't
 queue: keep one request in flight per client and drop stale frames. See

@@ -16,7 +16,7 @@ coordinates match the image as you see it. Responses echo
 `classify`, `feature-print` and `similarity` downscale to a 2048 px long edge
 before analysis (they return no coordinates); every endpoint that returns
 coordinates analyzes at full resolution. Two vision requests run concurrently;
-further requests queue.
+a further request waits up to 10 s for its turn, then gets `429 busy`.
 
 ### Live video
 

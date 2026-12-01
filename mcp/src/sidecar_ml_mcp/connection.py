@@ -15,8 +15,8 @@ import httpx
 from fastmcp.exceptions import ToolError
 from loguru import logger
 
-# The phone times out at 120 s, but heavy models queue server-side rather than
-# fail, so the client must wait longer than the server's own ceiling.
+# The phone times out at 120 s and a heavy model can use most of that, so the
+# client must wait longer than the server's own ceiling.
 DEFAULT_TIMEOUT = 180.0
 
 # Short, so a wrong address reports quickly instead of hanging the agent.
@@ -53,13 +53,13 @@ class Connection:
             headers=headers,
             # Connect fast so a wrong address fails in seconds rather than
             # hanging the agent for the full read timeout; read slowly because
-            # the phone queues heavy models rather than rejecting them.
+            # a heavy model can take most of the phone's 120 s ceiling.
             timeout=httpx.Timeout(
                 connect=CONNECT_TIMEOUT, read=self.timeout, write=30.0, pool=5.0
             ),
             # The phone runs 2 vision requests concurrently and 1 each for
             # chat/speech/sound/Shazam/image-gen. Fanning out further just
-            # builds a server-side queue.
+            # waits in the phone's queue, which answers 429 busy after 10 s.
             limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
             # An ambient HTTP_PROXY/HTTPS_PROXY must never intercept traffic to
             # a LAN address — that failure looks like an unreachable phone.

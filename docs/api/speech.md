@@ -6,7 +6,7 @@ Text-to-speech and fully on-device speech-to-text. Audio inputs follow the
 shared binary convention (raw body or `{"audio_base64": "…"}`); accepted
 containers are WAV, M4A/AAC, MP3, AIFF, CAF and FLAC. Browser-recorded
 webm/opus is **not** decodable — record to WAV. Speech requests process one
-at a time; extra requests queue.
+at a time; an extra request waits up to 10 s for its turn, then gets `429 busy`.
 
 ### `POST /v1/speech/speak`
 
