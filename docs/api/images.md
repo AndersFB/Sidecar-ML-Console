@@ -37,7 +37,7 @@ curl -s http://PHONE:8080/v1/images/generations -H 'Content-Type: application/js
 
 Prompt-side rejections are `400`s with a reason (empty prompt, unsupported
 prompt language, unsupported input concept). Generation runs one request at a
-time; extra requests queue.
+time; an extra request waits up to 10 s for its turn, then gets `429 busy`.
 
 **Python:** `phone.generate_image("a lighthouse at dusk", style="illustration")` → `list[bytes]`
 
