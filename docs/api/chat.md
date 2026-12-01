@@ -105,9 +105,16 @@ data: [DONE]
 ```
 
 The first frame carries `role`, the middle frames carry `content` deltas, the
-last frame carries `finish_reason: "stop"`. If generation fails mid-stream,
-the next frame is the standard error envelope (`data: {"error": {…}}`)
-followed by `data: [DONE]` — watch for it before assuming success.
+last frame carries `finish_reason: "stop"`.
+
+The phone answers once the first token is ready, so everything that fails
+before any text exists — `429 busy`, `400 context_length_exceeded`,
+`400 content_filter`, a failed generation — comes back as an ordinary HTTP
+error with the JSON error body, exactly as without `stream`. OpenAI SDKs then
+retry a 429 as usual. Only a failure after the first token can't change the
+status any more: the next frame is then the standard error envelope
+(`data: {"error": {…}}`) followed by `data: [DONE]` — watch for it before
+assuming success.
 
 #### Guided JSON output
 
