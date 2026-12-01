@@ -47,8 +47,11 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
 - `sentiment` scores the first paragraph from −1 (negative) to 1 (positive);
   omitted when no score is available.
 - `entities` finds people, places and organizations (`type`: `person`,
-  `place`, `organization`) with **character offsets** into `text`
-  (`start` inclusive, `end` exclusive).
+  `place`, `organization`) with **UTF-16 code-unit offsets** into `text`
+  (`start` inclusive, `end` exclusive) — the units JavaScript strings use,
+  so `text.slice(start, end)` is the entity. An emoji or flag counts as 2 or
+  4 units. In Python, slice the UTF-16 encoding:
+  `text.encode("utf-16-le")[2 * start : 2 * end].decode("utf-16-le")`.
 - `tokens` lists words with `lemma` (dictionary form) and `pos` (Apple
   lexical classes like `Noun`, `Verb`, `Adjective`, `Pronoun`); either is
   omitted when unknown. How rich these are depends on the device's installed
