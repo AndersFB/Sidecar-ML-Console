@@ -12,7 +12,7 @@ const ENTITY_COLORS: Record<string, string> = {
   organization: 'bg-mint/30',
 };
 
-function HighlightedText({ text, result }: { text: string; result: NlpAnalyzeResponse }) {
+export function HighlightedText({ text, result }: { text: string; result: NlpAnalyzeResponse }) {
   const entities = [...(result.entities ?? [])].sort((a, b) => a.start - b.start);
   if (entities.length === 0) return <p className="text-sm">{text}</p>;
 
