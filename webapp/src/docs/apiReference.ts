@@ -79,8 +79,8 @@ export const API_REFERENCE: EndpointGroup[] = [
           'OpenAI chat-completions shape against the on-device foundation model. Streaming uses SSE with chat.completion.chunk frames and a final data: [DONE]. Usage tokens are estimated.',
         params: [
           { name: 'messages', note: 'system / developer (same as system) / user / assistant; string or text-parts content; the last must be user' },
-          { name: 'temperature', note: 'sampling temperature' },
-          { name: 'max_tokens', note: 'also accepts max_completion_tokens' },
+          { name: 'temperature', note: 'sampling temperature, 0–2' },
+          { name: 'max_tokens', note: 'at least 1; also accepts max_completion_tokens' },
           { name: 'stream', note: 'true → Server-Sent Events' },
           { name: 'stream_options', note: '{"include_usage": true} → a last chunk with usage' },
           { name: 'tools / stop / n ≠ 1', note: 'not supported → 400' },

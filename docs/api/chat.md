@@ -45,8 +45,8 @@ output.
 | Body field | Type | Notes |
 |---|---|---|
 | `messages` | array, **required** | `{role, content}` items; roles `system` / `developer` (treated like `system`) / `user` / `assistant`, and the final message must be `user` (else `400`); `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only) |
-| `temperature` | number | Sampling temperature |
-| `max_tokens` | int | Response token cap (`max_completion_tokens` is also accepted and wins) |
+| `temperature` | number | Sampling temperature, 0–2 (outside → `400`) |
+| `max_tokens` | int | Response token cap, at least 1 (`max_completion_tokens` is also accepted and wins; 0 or less → `400`) |
 | `stream` | bool | `true` → Server-Sent Events (below) |
 | `stream_options` | object | `{"include_usage": true}` adds a last chunk with `usage` (below) |
 | `response_format` | object | `{"type": "json_object"}` or `{"type": "json_schema", …}` (below) |
@@ -129,8 +129,13 @@ assuming success.
 - `{"type": "json_schema", "json_schema": {"name": "…", "schema": {…}}}` —
   **enforced** guided generation. Supported JSON-Schema subset: `object`
   (with `properties` / `required`), `string`, `number`, `integer`,
-  `boolean`, string `enum`s, and `array`. `description`s are passed to the
-  model. Unsupported constructs answer `400`.
+  `boolean`, string `enum`s, a string `const` (pydantic's `Literal["x"]`),
+  and `array`; every schema needs a `type` (an object may imply it with
+  `properties`). `description`s are passed to the model; `title`,
+  `$schema` and `additionalProperties` are ignored. Unsupported constructs
+  answer `400` naming the construct: `$ref` (pydantic nested models),
+  `anyOf` / `oneOf` / `allOf` (e.g. `Optional[X]`), `not`, a non-string
+  `const`, and a list of types such as `["string", "null"]`.
 
 ```bash
 curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
@@ -145,7 +150,7 @@ curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -
 
 The assistant message `content` is then a JSON string conforming to the
 schema, e.g. `"{\"country\": \"France\", \"name\": \"Phare de Cordouan\"}"`.
-Streaming works with schemas too — deltas are pieces of the JSON string.
+Streaming works with schemas too, but the JSON arrives as **one** delta when it is complete: the model's partial snapshots are each closed JSON, so they can't be sent as growing pieces.
 
 #### Errors
 
