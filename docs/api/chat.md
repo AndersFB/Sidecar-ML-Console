@@ -129,8 +129,13 @@ assuming success.
 - `{"type": "json_schema", "json_schema": {"name": "…", "schema": {…}}}` —
   **enforced** guided generation. Supported JSON-Schema subset: `object`
   (with `properties` / `required`), `string`, `number`, `integer`,
-  `boolean`, string `enum`s, and `array`. `description`s are passed to the
-  model. Unsupported constructs answer `400`.
+  `boolean`, string `enum`s, a string `const` (pydantic's `Literal["x"]`),
+  and `array`; every schema needs a `type` (an object may imply it with
+  `properties`). `description`s are passed to the model; `title`,
+  `$schema` and `additionalProperties` are ignored. Unsupported constructs
+  answer `400` naming the construct: `$ref` (pydantic nested models),
+  `anyOf` / `oneOf` / `allOf` (e.g. `Optional[X]`), `not`, a non-string
+  `const`, and a list of types such as `["string", "null"]`.
 
 ```bash
 curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
