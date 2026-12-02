@@ -160,7 +160,7 @@ Streaming works with schemas too, but the JSON arrives as **one** delta when it 
 | `400 content_filter` | The model's safety guardrails declined the request |
 | `400 unsupported_language` | The model does not support the prompt's language |
 | `400 bad_request` | Malformed messages, or unsupported `json_schema` constructs |
-| `429 busy` | The on-device model is rate-limiting — retry shortly |
+| `429 busy` | The model is busy or rate-limiting — retry after the `Retry-After` seconds (5) |
 | `503 capability_unavailable` | No usable Apple Intelligence on this device (`message` says why) |
 
 **Python:** `phone.chat("Prompt", system=None, max_tokens=None)` ·

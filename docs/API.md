@@ -67,11 +67,19 @@ except `GET /` and `GET /health` requires:
 Authorization: Bearer <token>
 ```
 
-Anything else answers `401`:
+Anything else answers `401` with a bearer challenge header and the usual
+error body:
+
+```
+WWW-Authenticate: Bearer realm="Sidecar ML"
+```
 
 ```json
 { "error": { "code": "unauthorized", "message": "Missing or invalid bearer token.", "type": "authentication_error" } }
 ```
+
+An empty token in the app counts as no token: auth stays off, and the app's
+Settings and dashboard show the no-token warning.
 
 ### Sending data
 
@@ -136,11 +144,11 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 |---|---|---|
 | 400 | `bad_request` | Malformed input: body, query values, undecodable image/audio |
 | 400 | `context_length_exceeded` · `content_filter` · `unsupported_language` | Chat-specific rejections |
-| 401 | `unauthorized` | Missing or wrong bearer token |
+| 401 | `unauthorized` | Missing or wrong bearer token. Sends `WWW-Authenticate: Bearer realm="Sidecar ML"` |
 | 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
 | 404 | `not_found` | Unknown path, or a known path with the wrong method |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels |
-| 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), or the on-device model is rate-limiting |
+| 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds) |
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |
 | 503 | `capability_unavailable` | The capability can't run on this device — `message` says why |
@@ -160,7 +168,7 @@ show the `reason` the phone reports.
 Heavy models process a bounded number of requests at a time (vision runs two
 concurrently; chat, speech, sound, Shazam and image generation one each).
 An extra request waits up to 10 seconds for its turn, then gets `429 busy`
-(retry shortly). A request that has its turn can still take long — set
+with `Retry-After: 5` — wait that many seconds before retrying. A request that has its turn can still take long — set
 client timeouts above 120 s, so the phone's `504 timeout` reaches you
 instead of a client-side timeout. Chat can additionally answer `429 busy` when the
 on-device model rate-limits itself.
@@ -203,7 +211,7 @@ and `503` when the app isn't supplying capture.
 
 **Admission.** One slot per modality, and a voice stream never blocks a face
 stream. A second WebSocket client gets an `{"type":"error"}` frame and the
-socket closes; a second broadcast client gets `429 busy`. A session that
+socket closes; a second broadcast client gets `429 busy` (with `Retry-After`). A session that
 sends nothing for **30 seconds** is assumed dead and closed; sending anything
 at all resets the clock. Streams are admitted separately from the ordinary
 endpoint limiters, so a minutes-long stream never stalls the one-shot routes.
