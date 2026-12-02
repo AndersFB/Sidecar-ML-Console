@@ -287,7 +287,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'token', note: 'query fallback — <img src> cannot send headers' },
         ],
         response:
-          '// multipart/x-mixed-replace; boundary=sidecarmlframe\n// 503 when the app is not supplying capture',
+          '// multipart/x-mixed-replace; boundary=sidecarmlframe\n// 403 forbidden until Settings → Allow broadcasts is on (off by default)\n// 503 when the app is not supplying capture',
         curl: 'ffplay {{BASE}}/v1/face/broadcast',
         python: 'phone.face_broadcast(preset="cartoon")',
       },
@@ -473,7 +473,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'token', note: 'query fallback — <audio src> cannot send headers' },
         ],
         response:
-          '// audio/wav, sizes declared unknown and played until the socket closes\n// 503 when the app is not supplying capture',
+          '// audio/wav, sizes declared unknown and played until the socket closes\n// 403 forbidden until Settings → Allow broadcasts is on (off by default)\n// 503 when the app is not supplying capture',
         curl: 'ffplay {{BASE}}/v1/voice/broadcast?preset=robot',
         python: 'phone.voice_broadcast(preset="robot")',
       },

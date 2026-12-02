@@ -239,7 +239,8 @@ export function FaceBroadcastView({ preset }: { preset?: string }) {
       />
       <p className="text-xs text-ink-3">
         The phone's own camera, transformed on-device and streamed as MJPEG.
-        Answers 503 when the app isn't supplying capture.
+        Nothing shows? Broadcasts are off by default: turn on Settings → Allow
+        broadcasts in the app (it answers 403 until then).
       </p>
     </div>
   );
