@@ -81,6 +81,8 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'temperature', note: 'sampling temperature' },
           { name: 'max_tokens', note: 'also accepts max_completion_tokens' },
           { name: 'stream', note: 'true → Server-Sent Events' },
+          { name: 'stream_options', note: '{"include_usage": true} → a last chunk with usage' },
+          { name: 'tools / stop / n > 1', note: 'not supported → 400' },
           {
             name: 'response_format',
             note: '{"type": "json_object"} or {"type": "json_schema", "json_schema": {name, schema}} → guided generation',

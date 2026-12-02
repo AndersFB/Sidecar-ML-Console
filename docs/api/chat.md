@@ -48,8 +48,10 @@ output.
 | `temperature` | number | Sampling temperature |
 | `max_tokens` | int | Response token cap (`max_completion_tokens` is also accepted and wins) |
 | `stream` | bool | `true` → Server-Sent Events (below) |
+| `stream_options` | object | `{"include_usage": true}` adds a last chunk with `usage` (below) |
 | `response_format` | object | `{"type": "json_object"}` or `{"type": "json_schema", …}` (below) |
 | `model` | string | Accepted and ignored — there is only one model |
+| `tools`, `tool_choice`, `functions`, `stop`, `n` > 1 | — | Not supported by the on-device model: `400` rather than silently ignored |
 
 ```bash
 curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
@@ -77,8 +79,10 @@ curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -
 }
 ```
 
-Foundation Models exposes no token counts, so `usage` is estimated
-(characters ÷ 4) and flagged `"estimated": true`.
+`usage` is estimated (characters ÷ 4) and flagged `"estimated": true`.
+`finish_reason` is `"length"` when the answer used the whole `max_tokens`
+budget, judged by the model's own token count; on iOS before 26.4, where that
+count isn't available, it is always `"stop"`.
 
 #### Streaming (SSE)
 
@@ -105,7 +109,9 @@ data: [DONE]
 ```
 
 The first frame carries `role`, the middle frames carry `content` deltas, the
-last frame carries `finish_reason: "stop"`.
+last frame carries `finish_reason` (`"stop"`, or `"length"` as above). With
+`"stream_options": {"include_usage": true}` one more frame follows before
+`[DONE]`, as in OpenAI's API: `"choices": []` and the estimated `usage`.
 
 The phone answers once the first token is ready, so everything that fails
 before any text exists — `429 busy`, `400 context_length_exceeded`,
