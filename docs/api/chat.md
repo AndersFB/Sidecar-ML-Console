@@ -51,7 +51,7 @@ output.
 | `stream_options` | object | `{"include_usage": true}` adds a last chunk with `usage` (below) |
 | `response_format` | object | `{"type": "json_object"}` or `{"type": "json_schema", …}` (below) |
 | `model` | string | Accepted and ignored — there is only one model |
-| `tools`, `tool_choice`, `functions`, `stop`, `n` > 1 | — | Not supported by the on-device model: `400` rather than silently ignored |
+| `tools`, `functions`, `stop`, `n` > 1, `tool_choice` `"required"` or naming a function | — | Not supported by the on-device model: `400` rather than silently ignored. Empty values (`tools: []`, `stop: null`, `n: 1`) and `tool_choice` `"none"` / `"auto"` are fine |
 
 ```bash
 curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
