@@ -82,6 +82,18 @@ function logConnectFailure(baseUrl: string, err: unknown) {
   );
 }
 
+/**
+ * The address as typed, made usable: trimmed, and `http://` added when no
+ * scheme is given. "192.168.1.5:8080" used to be fetched as a path relative
+ * to the console page ("not valid JSON"), and `new URL()` on it in the
+ * broadcast views threw during render and blanked the whole app.
+ */
+export function normalizeBaseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+}
+
 export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [baseUrl, setBaseUrlState] = useState(
     () => localStorage.getItem(STORAGE_URL) ?? 'http://127.0.0.1:8080',
@@ -95,7 +107,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const config = useMemo<ApiConfig>(
-    () => ({ baseUrl, token: token || undefined }),
+    () => ({ baseUrl: normalizeBaseUrl(baseUrl), token: token || undefined }),
     [baseUrl, token],
   );
 

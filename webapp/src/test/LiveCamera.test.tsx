@@ -5,6 +5,7 @@ import App from '../App';
 import { ConnectionProvider } from '../state/ConnectionContext';
 import { cameraTrack, installCameraStubs, removeCameraStubs } from './cameraStubs';
 import { BASE, bodyPoseFixture, facesFixture } from './msw/handlers';
+import { server } from './msw/server';
 
 describe('Live camera', () => {
   beforeEach(() => {
@@ -70,5 +71,29 @@ describe('Live camera', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Permission denied/);
     expect(screen.queryByTestId('live-video')).not.toBeInTheDocument();
+  });
+
+  it('keeps streaming to the connected phone while the address field is edited', async () => {
+    // Before, every keystroke in the address field restarted the frame loop
+    // and sent the next frames to the half-typed address.
+    const hits: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/v1/vision/faces')) hits.push(request.url);
+    });
+    await openPanel(/Faces/);
+    await userEvent.click(screen.getByRole('button', { name: /Live camera/ }));
+    await waitFor(() => expect(screen.getByTestId('live-status')).toHaveTextContent(/1 face\(s\)/));
+
+    try {
+      await userEvent.type(screen.getByLabelText('Server address'), '9');
+      const before = hits.length;
+      await waitFor(() => expect(hits.length).toBeGreaterThan(before + 1));
+      const phone = new URL(BASE).origin;
+      expect(hits.every((url) => new URL(url).origin === phone)).toBe(true);
+      expect(screen.getByTestId('live-status')).toHaveTextContent(/1 face\(s\)/);
+    } finally {
+      server.events.removeAllListeners();
+    }
+    await userEvent.click(screen.getByRole('button', { name: /Stop live camera/ }));
   });
 });

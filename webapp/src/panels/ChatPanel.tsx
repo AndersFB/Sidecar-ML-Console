@@ -76,6 +76,14 @@ export function ChatPanel() {
         });
       }
     } finally {
+      // Stop before the first token (or a stream with no text) left the empty
+      // placeholder reply behind — a pulsing cursor that was saved and came
+      // back on every reload, and an empty assistant turn sent with the next
+      // message.
+      setMessages((current) => {
+        const last = current[current.length - 1];
+        return last && last.role === 'assistant' && last.content === '' ? current.slice(0, -1) : current;
+      });
       setBusy(false);
       abortRef.current = null;
     }
