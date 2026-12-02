@@ -82,7 +82,7 @@ JSON body.
 | Query | Notes |
 |---|---|
 | `preset` | Preset id; unknown → `400` listing the valid ids |
-| `pitch_cents`, `rate`, `brightness`, `throat`, `distortion`, `reverb`, `gain_db` | Per-field overrides |
+| `pitch_cents`, `rate`, `brightness`, `throat`, `distortion`, `reverb`, `gain_db` | Per-field overrides; clamped like the body, but not a number → `400` |
 
 ```bash
 curl 'http://PHONE:8080/v1/voice/transform?preset=giant' \
@@ -127,7 +127,7 @@ genuinely different speaker, at the cost of the original prosody.
 | Body field | Type | Notes |
 |---|---|---|
 | `audio_base64` | string, **required** | |
-| `voice` | string | Identifier or language from [`GET /v1/speech/voices`](speech.md#get-v1speechvoices) |
+| `voice` | string | Identifier or language from [`GET /v1/speech/voices`](speech.md#get-v1speechvoices); unknown → `400` before transcribing |
 | `locale` | string | Recognition locale; defaults to the transcriber's own choice |
 | `parameters` | object | Voice-changer effects applied *after* synthesis |
 
@@ -144,7 +144,8 @@ curl http://PHONE:8080/v1/voice/respeak -H 'Content-Type: application/json' -d '
 
 `text` is the recognised transcript. The raw `Accept: audio/wav` path returns
 bytes only, so the transcript is **JSON-path-only** by design. Silence answers
-`400` — there was nothing to re-speak.
+`400` — there was nothing to re-speak — and so does a transcript over 5000
+characters (the speech limit): send a shorter clip.
 
 **Python:** `phone.voice_respeak("clip.wav", voice="…")`
 
@@ -198,7 +199,7 @@ the voice transform: `preset`, then `parameters`, then query overrides.
 | Query | Notes |
 |---|---|
 | `preset` | Preset id |
-| `eye_size`, `nose_width`, `mouth_size`, `chin_length`, `face_width`, `swirl`, `smoothing`, `warmth`, `style`, `style_amount`, `mask_to_face` | Per-field overrides |
+| `eye_size`, `nose_width`, `mouth_size`, `chin_length`, `face_width`, `swirl`, `smoothing`, `warmth`, `style`, `style_amount`, `mask_to_face` | Per-field overrides; numbers are clamped, but a non-number (or a `mask_to_face` that is not a boolean) → `400` |
 | `format` | `png` (default) or `jpeg` |
 
 ```bash

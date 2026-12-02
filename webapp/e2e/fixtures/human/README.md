@@ -14,7 +14,7 @@ This is a public repo: never commit photos of people, and never commit music.
 | `person.jpg` | Faces, Pose (body), Person Mask, Remove Background, Classify, and the fake webcam used by the live-camera tests | those panels run against generated images and assert only that the round trip works (reported as `PASS*`), or skip |
 | `hand.jpg` | Pose (hand joints) | skipped |
 | `document.jpg` | Document Scan — a real photo of a page at an angle detects far more reliably than the generated one | falls back to the generated `document-skew.jpg` |
-| `music.m4a` | Song ID — a ~15 s clip of a commercially released track | Song ID runs against speech and expects `No match found.` |
+| `music.m4a` | Song ID — a clip of a commercially released track (the phone fingerprints the first 12 s) | Song ID runs against speech and expects `No match found.` |
 
 Guidance: longest edge ≥ 800 px so the phone's detectors have something to work
 with, JPEG or PNG, and for `person.jpg` a single clearly-lit person facing the

@@ -92,7 +92,8 @@ Anything else answers `401`:
 - **Query parameters:** booleans accept `1/true/yes` and `0/false/no`. The
   vision endpoints answer `400` for an unknown option value, a malformed
   number or one outside its range (the message lists what is allowed); the
-  other endpoints still fall back to the default for a malformed number.
+  other endpoints answer `400` for a value that is not a number or not a
+  boolean, and clamp an out-of-range number.
 - **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`);
   images analyzed at full resolution are capped at 100 megapixels
   (`413 image_too_large`, checked before decoding); requests time out after

@@ -78,7 +78,7 @@ code.
 
 | Query | Default | Notes |
 |---|---|---|
-| `symbologies` | all | Comma-separated filter: `qr`, `aztec`, `code128`, `code39`, `code93`, `ean13`, `ean8`, `pdf417`, `datamatrix`, `upce`, `itf14`, `codabar`, `microqr` (an unknown name → `400`) |
+| `symbologies` | all | Comma-separated filter: `qr`, `aztec`, `code128`, `code39`, `code93`, `ean13`, `ean8`, `pdf417`, `datamatrix`, `upce`, `itf14`, `codabar`, `microqr` (an unknown name → `400`; blank entries are ignored, and an empty list means all) |
 
 ```bash
 curl 'http://PHONE:8080/v1/vision/barcodes?symbologies=qr,ean13' \
