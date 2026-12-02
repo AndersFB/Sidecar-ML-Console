@@ -117,6 +117,8 @@ class Connection:
             )
         if code == "not_implemented":
             return f"Not available for this input: {message}"
+        if code == "timeout":
+            return f"The phone stopped this request at its 120 s limit: {message}"
         return f"[{status} {code}] {message}"
 
     def _unreachable(self, exc: Exception) -> ToolError:

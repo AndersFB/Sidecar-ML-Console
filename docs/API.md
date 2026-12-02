@@ -96,8 +96,10 @@ Anything else answers `401`:
   boolean, and clamp an out-of-range number.
 - **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`);
   images analyzed at full resolution are capped at 100 megapixels
-  (`413 image_too_large`, checked before decoding); requests time out after
-  120 s.
+  (`413 image_too_large`, checked before decoding); a request whose
+  response hasn't started within 120 s, including the upload, gets
+  `504 timeout`. Streams (chat SSE, the broadcasts, WebSockets) start at
+  once and are not cut off.
 
 ### Receiving data
 
@@ -142,6 +144,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |
 | 503 | `capability_unavailable` | The capability can't run on this device — `message` says why |
+| 504 | `timeout` | The response didn't start within 120 s, including the upload; the phone stopped the work — try a smaller input |
 
 `type` mirrors OpenAI's error families (`invalid_request_error`,
 `authentication_error`, `rate_limit_error`, `service_unavailable_error`,
@@ -157,8 +160,9 @@ show the `reason` the phone reports.
 Heavy models process a bounded number of requests at a time (vision runs two
 concurrently; chat, speech, sound, Shazam and image generation one each).
 An extra request waits up to 10 seconds for its turn, then gets `429 busy`
-(retry shortly). A request that has its turn can still take long — allow
-generous client timeouts. Chat can additionally answer `429 busy` when the
+(retry shortly). A request that has its turn can still take long — set
+client timeouts above 120 s, so the phone's `504 timeout` reaches you
+instead of a client-side timeout. Chat can additionally answer `429 busy` when the
 on-device model rate-limits itself.
 
 For continuous use — streaming camera frames to a vision endpoint — don't

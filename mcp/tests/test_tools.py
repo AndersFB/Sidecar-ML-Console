@@ -275,6 +275,14 @@ async def _skip_guard(self, route: str) -> None:
     return None
 
 
+def test_the_phones_504_timeout_reads_as_its_120_s_limit():
+    from sidecar_ml_mcp.connection import Connection
+
+    text = Connection._explain(504, "timeout", "The request did not finish within 120 seconds.")
+    assert text.startswith("The phone stopped this request at its 120 s limit")
+    assert "did not finish within 120 seconds" in text
+
+
 async def test_scan_document_returns_image_and_metadata(client, png_bytes):
     result = await client.call_tool("scan_document", {"image": _b64(png_bytes)})
     assert "ImageContent" in [type(b).__name__ for b in result.content]
