@@ -5,6 +5,7 @@ import { ImageDropzone, revivePickedImage, type PickedImage } from '../component
 import { Button, Card, CopyButton, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { drawImageWithBoxes } from '../utils/overlay';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
 export function BarcodePanel() {
@@ -15,12 +16,13 @@ export function BarcodePanel() {
     revivePickedImage,
   );
   const [result, setResult] = useStoredState<BarcodesResponse | null>('sidecar.barcode.result', null);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const clear = () => {
+    invalidate();
     setImage(null);
     setResult(null);
     setError(null);
@@ -49,15 +51,12 @@ export function BarcodePanel() {
 
   const run = async () => {
     if (!image) return;
-    setBusy(true);
     setError(null);
-    try {
-      setResult(await api.barcodes(config, image.file));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.barcodes(config, image.file),
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -65,7 +64,7 @@ export function BarcodePanel() {
       <ImageDropzone
         key={inputKey}
         preview={image?.previewUrl ?? null}
-        onPick={(picked) => { setImage(picked); setResult(null); }}
+        onPick={(picked) => { invalidate(); setImage(picked); setResult(null); }}
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!image || busy}>Scan codes</Button>

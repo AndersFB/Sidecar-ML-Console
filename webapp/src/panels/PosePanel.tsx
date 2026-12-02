@@ -7,6 +7,7 @@ import { LiveCameraView } from '../components/LiveCameraView';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { drawImageWithPoints, drawSkeletons } from '../utils/overlay';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -23,13 +24,14 @@ export function PosePanel() {
   );
   const [mode, setMode] = usePersistentState<'body' | 'hand'>('sidecar.pose.mode', 'body');
   const [result, setResult] = useStoredState<PoseResult | null>('sidecar.pose.result', null);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const clear = () => {
+    invalidate();
     setImage(null);
     setResult(null);
     setError(null);
@@ -65,19 +67,15 @@ export function PosePanel() {
 
   const run = async () => {
     if (!image) return;
-    setBusy(true);
     setError(null);
-    try {
-      if (mode === 'body') {
-        setResult({ kind: 'body', response: await api.bodyPose(config, image.file) });
-      } else {
-        setResult({ kind: 'hand', response: await api.handPose(config, image.file) });
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request<PoseResult>(
+      async () =>
+        mode === 'body'
+          ? { kind: 'body', response: await api.bodyPose(config, image.file) }
+          : { kind: 'hand', response: await api.handPose(config, image.file) },
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   const summary =
@@ -104,7 +102,7 @@ export function PosePanel() {
         <ImageDropzone
           key={inputKey}
           preview={image?.previewUrl ?? null}
-          onPick={(picked) => { setImage(picked); setResult(null); }}
+          onPick={(picked) => { invalidate(); setImage(picked); setResult(null); }}
         />
       )}
       <div className="flex items-center gap-3">

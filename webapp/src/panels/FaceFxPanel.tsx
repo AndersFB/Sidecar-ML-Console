@@ -13,6 +13,7 @@ import { ImageDropzone, revivePickedImage, type PickedImage } from '../component
 import { FaceBroadcastView, LiveFaceView } from '../components/LiveFaceView';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredState } from '../utils/useStoredState';
@@ -46,7 +47,7 @@ export function FaceFxPanel() {
   );
   const [resultUrl, setResultUrl] = useStoredMediaUrl('sidecar.facefx.resultImage');
 
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
@@ -81,6 +82,7 @@ export function FaceFxPanel() {
   };
 
   const clear = () => {
+    invalidate();
     setImage(null);
     setResult(null);
     setResultUrl(null);
@@ -90,17 +92,15 @@ export function FaceFxPanel() {
 
   const runTransform = async () => {
     if (!image) return;
-    setBusy(true);
     setError(null);
-    try {
-      const response = await api.faceTransform(config, image.file, parameters);
-      setResult(response);
-      setResultUrl(envelopeToBlob(response.result));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.faceTransform(config, image.file, parameters),
+      (response) => {
+        setResult(response);
+        setResultUrl(envelopeToBlob(response.result));
+      },
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   const faceSliders = (
@@ -166,6 +166,7 @@ export function FaceFxPanel() {
             key={inputKey}
             preview={image?.previewUrl ?? null}
             onPick={(picked) => {
+              invalidate();
               setImage(picked);
               setResult(null);
               setResultUrl(null);

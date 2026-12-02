@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { Button, Card, CopyButton, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -12,7 +13,7 @@ export function TranslatePanel() {
   const [source, setSource] = usePersistentState('sidecar.translate.source', 'en');
   const [target, setTarget] = usePersistentState('sidecar.translate.target', 'de');
   const [result, setResult] = useStoredState<string | null>('sidecar.translate.result', null);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export function TranslatePanel() {
   }, [connectedConfig, status]);
 
   const clear = () => {
+    invalidate();
     setText('');
     setResult(null);
     setError(null);
@@ -39,17 +41,21 @@ export function TranslatePanel() {
 
   const run = async () => {
     if (!text.trim()) return;
-    setBusy(true);
     setError(null);
     setResult(null);
-    try {
-      const response = await api.translate(config, [text], source || undefined, target);
-      setResult(response.translations[0]?.text ?? '');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.translate(config, [text], source || undefined, target),
+      (response) => setResult(response.translations[0]?.text ?? ''),
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
+  };
+
+  // The card is titled with the target language, so a result for another
+  // language pair would be mislabelled: drop it (and anything in flight).
+  const changePair = (update: () => void) => {
+    invalidate();
+    update();
+    setResult(null);
   };
 
   const options = languages.length > 0 ? languages : ['en', 'de', 'fr', 'es', 'da'];
@@ -67,7 +73,7 @@ export function TranslatePanel() {
       <div className="flex items-center gap-2">
         <select
           value={source}
-          onChange={(event) => setSource(event.target.value)}
+          onChange={(event) => { const value = event.target.value; changePair(() => setSource(value)); }}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"
           aria-label="Source language"
         >
@@ -78,7 +84,7 @@ export function TranslatePanel() {
         <span className="text-ink-3">→</span>
         <select
           value={target}
-          onChange={(event) => setTarget(event.target.value)}
+          onChange={(event) => { const value = event.target.value; changePair(() => setTarget(value)); }}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"
           aria-label="Target language"
         >

@@ -4,6 +4,7 @@ import type { ClassifyResponse } from '../api/types';
 import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
 export function ClassifyPanel() {
@@ -14,11 +15,12 @@ export function ClassifyPanel() {
     revivePickedImage,
   );
   const [result, setResult] = useStoredState<ClassifyResponse | null>('sidecar.classify.result', null);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
   const clear = () => {
+    invalidate();
     setImage(null);
     setResult(null);
     setError(null);
@@ -27,15 +29,12 @@ export function ClassifyPanel() {
 
   const run = async () => {
     if (!image) return;
-    setBusy(true);
     setError(null);
-    try {
-      setResult(await api.classify(config, image.file, 12));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.classify(config, image.file, 12),
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -43,7 +42,7 @@ export function ClassifyPanel() {
       <ImageDropzone
         key={inputKey}
         preview={image?.previewUrl ?? null}
-        onPick={(picked) => { setImage(picked); setResult(null); }}
+        onPick={(picked) => { invalidate(); setImage(picked); setResult(null); }}
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!image || busy}>Classify</Button>

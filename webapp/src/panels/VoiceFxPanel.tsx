@@ -13,6 +13,7 @@ import { ControlGroup, ModeTabs, ParameterSlider, PresetChips } from '../compone
 import { LiveVoiceView, VoiceBroadcastView } from '../components/LiveVoiceView';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
@@ -53,7 +54,9 @@ export function VoiceFxPanel() {
   );
   const [respeakUrl, setRespeakUrl] = useStoredMediaUrl('sidecar.voicefx.respeakAudio');
 
-  const [busy, setBusy] = useState(false);
+  // One latest-request for transform and re-speak: both work on the same
+  // `audio` clip, so a new clip (picked in either mode) or Clear drops both.
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
@@ -102,6 +105,7 @@ export function VoiceFxPanel() {
   };
 
   const clear = () => {
+    invalidate();
     setAudio(null);
     setResultUrl(null);
     setSourceUrl(null);
@@ -111,38 +115,35 @@ export function VoiceFxPanel() {
 
   const runTransform = async () => {
     if (!audio) return;
-    setBusy(true);
     setError(null);
-    try {
-      const envelope = await api.voiceTransform(config, audio, parameters);
-      setResultUrl(audioEnvelopeToBlob(envelope));
-      setSourceUrl(audio);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.voiceTransform(config, audio, parameters),
+      (envelope) => {
+        setResultUrl(audioEnvelopeToBlob(envelope));
+        setSourceUrl(audio);
+      },
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   const runRespeak = async () => {
     if (!audio) return;
-    setBusy(true);
     setError(null);
-    try {
-      const result = await api.voiceRespeak(
-        config,
-        audio,
-        voice || undefined,
-        locale || undefined,
-        parameters,
-      );
-      setRespeak(result);
-      setRespeakUrl(audioEnvelopeToBlob(result));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () =>
+        api.voiceRespeak(
+          config,
+          audio,
+          voice || undefined,
+          locale || undefined,
+          parameters,
+        ),
+      (result) => {
+        setRespeak(result);
+        setRespeakUrl(audioEnvelopeToBlob(result));
+      },
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   const sliders = (
@@ -240,6 +241,7 @@ export function VoiceFxPanel() {
           <AudioInput
             key={inputKey}
             onAudio={(blob) => {
+              invalidate();
               setAudio(blob);
               setResultUrl(null);
             }}
@@ -280,7 +282,7 @@ export function VoiceFxPanel() {
             Transcribes the clip and speaks it back through a system voice — a
             genuinely different speaker, at the cost of the original prosody.
           </p>
-          <AudioInput key={`r${inputKey}`} onAudio={(blob) => { setAudio(blob); setRespeak(null); }} />
+          <AudioInput key={`r${inputKey}`} onAudio={(blob) => { invalidate(); setAudio(blob); setRespeak(null); }} />
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Voice">
               <select

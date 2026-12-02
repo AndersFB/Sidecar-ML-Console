@@ -5,6 +5,7 @@ import { ImageDropzone, revivePickedImage, type PickedImage } from '../component
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
 export function DocumentPanel() {
@@ -18,7 +19,7 @@ export function DocumentPanel() {
   // the metadata (detected/quad/confidence, with `corrected` stripped).
   const [result, setResult] = useStoredState<DocumentResponse | null>('sidecar.document.result', null);
   const [scanUrl, setScan] = useStoredMediaUrl('sidecar.document.scan');
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
@@ -31,6 +32,7 @@ export function DocumentPanel() {
   }, [result, setScan, setResult]);
 
   const clear = () => {
+    invalidate();
     setImage(null);
     setResult(null);
     setScan(null);
@@ -40,18 +42,16 @@ export function DocumentPanel() {
 
   const run = async () => {
     if (!image) return;
-    setBusy(true);
     setError(null);
-    try {
+    await request(
       // JPEG scans are typically 5-10x smaller than the default PNG.
-      const response = await api.document(config, image.file, 'jpeg');
-      setScan(response.corrected ? envelopeToBlob(response.corrected) : null);
-      setResult({ ...response, corrected: undefined });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+      () => api.document(config, image.file, 'jpeg'),
+      (response) => {
+        setScan(response.corrected ? envelopeToBlob(response.corrected) : null);
+        setResult({ ...response, corrected: undefined });
+      },
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -63,7 +63,7 @@ export function DocumentPanel() {
       <ImageDropzone
         key={inputKey}
         preview={image?.previewUrl ?? null}
-        onPick={(picked) => { setImage(picked); setResult(null); }}
+        onPick={(picked) => { invalidate(); setImage(picked); setResult(null); }}
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!image || busy}>Scan document</Button>
