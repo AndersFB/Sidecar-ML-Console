@@ -357,7 +357,7 @@ def respeak(
     audio: Path = AUDIO,
     out: Path = typer.Option(Path("respoken.wav")),
     voice: str | None = typer.Option(
-        None, help="Identifier from `demo.py voices` (default: a voice in the clip's language)"
+        None, help="Identifier from `demo.py voices` (default: a voice in the --locale language, en-US if unset)"
     ),
     locale: str | None = typer.Option(None),
 ) -> None:

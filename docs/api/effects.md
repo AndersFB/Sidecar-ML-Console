@@ -127,7 +127,7 @@ genuinely different speaker, at the cost of the original prosody.
 | Body field | Type | Notes |
 |---|---|---|
 | `audio_base64` | string, **required** | |
-| `voice` | string | Identifier or language from [`GET /v1/speech/voices`](speech.md#get-v1speechvoices); unknown → `400` before transcribing. Default: a voice in the clip's language — the recognition locale's exact voice, else the language's default region, else any voice of that language (premium before enhanced before default; never a Personal or novelty voice); the system `en-US` voice if none speaks it |
+| `voice` | string | Identifier or language from [`GET /v1/speech/voices`](speech.md#get-v1speechvoices); unknown → `400` before transcribing. Default: a voice in the recognition `locale`'s language (so set `locale` for a non-English clip; it defaults to `en-US`) — the locale's exact voice, else the language's default region, else any voice of that language (premium before enhanced before default; never a Personal or novelty voice); the system `en-US` voice if none speaks it |
 | `locale` | string | Recognition locale, with the [transcribe rules](speech.md#post-v1speechtranscribe); default `en-US` |
 | `parameters` | object | Voice-changer effects applied *after* synthesis |
 

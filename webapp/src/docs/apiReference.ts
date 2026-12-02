@@ -438,7 +438,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           'Transcribe the clip and speak it back through a system voice — a genuinely different speaker, at the cost of the original prosody.',
         params: [
           { name: 'audio_base64', note: 'required' },
-          { name: 'voice', note: 'identifier or language from /v1/speech/voices; unknown → 400 before transcribing; default: a system voice in the clip’s language (en-US if none)' },
+          { name: 'voice', note: 'identifier or language from /v1/speech/voices; unknown → 400 before transcribing; default: a system voice in the recognition locale’s language — set locale for a non-English clip (en-US if none)' },
           { name: 'locale', note: 'recognition locale, transcribe rules; default en-US' },
           { name: 'parameters', note: 'voice-changer effects applied after synthesis' },
         ],
