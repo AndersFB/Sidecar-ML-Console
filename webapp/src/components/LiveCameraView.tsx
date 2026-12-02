@@ -86,7 +86,10 @@ export function LiveCameraView({
   /** Fatal problem (camera denied, auth failure) — host shows it and closes. */
   onError: (message: string) => void;
 }) {
-  const { config } = useConnection();
+  // The connected snapshot, not the address field: `config` changes on every
+  // keystroke, which restarted the mic / camera and the stream each time.
+  const { connectedConfig, config: typedConfig } = useConnection();
+  const config = connectedConfig ?? typedConfig;
   const containerRef = useRef<HTMLDivElement>(null);
   const { videoRef, ready, error: cameraError, devices, deviceId, setDeviceId } = useCamera();
 

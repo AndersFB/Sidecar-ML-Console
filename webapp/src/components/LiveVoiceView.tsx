@@ -24,7 +24,10 @@ export function LiveVoiceView({
   onError: (message: string) => void;
   onClose: () => void;
 }) {
-  const { config } = useConnection();
+  // The connected snapshot, not the address field: `config` changes on every
+  // keystroke, which restarted the mic / camera and the stream each time.
+  const { connectedConfig, config: typedConfig } = useConnection();
+  const config = connectedConfig ?? typedConfig;
   const containerRef = useRef<HTMLDivElement>(null);
   const socketRef = useRef<LiveSocket | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
@@ -161,7 +164,10 @@ export function LiveVoiceView({
  * as a streaming WAV. Plays in a bare `<audio>` — no client library involved.
  */
 export function VoiceBroadcastView({ preset }: { preset?: string }) {
-  const { config } = useConnection();
+  // The connected snapshot, not the address field: `config` changes on every
+  // keystroke, which restarted the mic / camera and the stream each time.
+  const { connectedConfig, config: typedConfig } = useConnection();
+  const config = connectedConfig ?? typedConfig;
   const src = streamUrl(config, '/v1/voice/broadcast', { preset });
   return (
     <div className="flex flex-col gap-2">

@@ -69,3 +69,15 @@ describe('api client', () => {
     expect(contentType).toBe('image/png');
   });
 });
+
+describe('normalizeBaseUrl', () => {
+  it('trims the address and adds http:// when no scheme is typed', async () => {
+    // "192.168.1.5:8080" was fetched as a path on the console's own origin,
+    // and new URL() on it blanked the app in the broadcast views.
+    const { normalizeBaseUrl } = await import('../state/ConnectionContext');
+    expect(normalizeBaseUrl(' 192.168.1.5:8080 ')).toBe('http://192.168.1.5:8080');
+    expect(normalizeBaseUrl('http://10.0.0.2:8080')).toBe('http://10.0.0.2:8080');
+    expect(normalizeBaseUrl('https://phone.local')).toBe('https://phone.local');
+    expect(normalizeBaseUrl('')).toBe('');
+  });
+});

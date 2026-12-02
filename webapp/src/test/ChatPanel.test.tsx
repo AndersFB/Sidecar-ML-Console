@@ -76,4 +76,42 @@ describe('ChatPanel (non-streaming)', () => {
     expect(screen.queryByText('tell me a story')).not.toBeInTheDocument();
     expect(screen.queryByText(/Once/)).not.toBeInTheDocument();
   });
+
+  it('a reply with no text leaves no empty bubble behind', async () => {
+    // Before, the placeholder reply stayed when no text arrived (Stop before
+    // the first token, or a stream that ended empty): a pulsing cursor,
+    // saved and shown again on every reload. (A Stop after the headers can't
+    // be driven here: the test fetch shim drops the abort signal.)
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    server.use(
+      http.post(`${BASE}/v1/chat/completions`, () =>
+        new HttpResponse(stream, { headers: { 'Content-Type': 'text/event-stream' } }),
+      ),
+    );
+    render(
+      <ConnectionProvider>
+        <App />
+      </ConnectionProvider>,
+    );
+    await waitFor(() => expect(screen.getByText(/Online/)).toBeInTheDocument());
+
+    await userEvent.type(screen.getByLabelText('Chat message'), 'hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument());
+    expect(screen.getByText('hello')).toBeInTheDocument();
+    expect(screen.queryByText('▋')).not.toBeInTheDocument();
+    // Saving is batched, so wait for it.
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem('sidecar.chat.history') ?? '[]') as { content: string }[];
+      expect(saved.map((message) => message.content)).toEqual(['hello']);
+    });
+  });
 });

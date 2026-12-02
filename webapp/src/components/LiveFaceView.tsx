@@ -32,7 +32,10 @@ export function LiveFaceView({
   onError: (message: string) => void;
   onClose: () => void;
 }) {
-  const { config } = useConnection();
+  // The connected snapshot, not the address field: `config` changes on every
+  // keystroke, which restarted the mic / camera and the stream each time.
+  const { connectedConfig, config: typedConfig } = useConnection();
+  const config = connectedConfig ?? typedConfig;
   const containerRef = useRef<HTMLDivElement>(null);
   const { videoRef, ready: cameraReady, error: cameraError, devices, deviceId, setDeviceId } =
     useCamera();
@@ -221,7 +224,10 @@ export function LiveFaceView({
  * MJPEG. A bare `<img>` renders `multipart/x-mixed-replace` natively.
  */
 export function FaceBroadcastView({ preset }: { preset?: string }) {
-  const { config } = useConnection();
+  // The connected snapshot, not the address field: `config` changes on every
+  // keystroke, which restarted the mic / camera and the stream each time.
+  const { connectedConfig, config: typedConfig } = useConnection();
+  const config = connectedConfig ?? typedConfig;
   const src = streamUrl(config, '/v1/face/broadcast', { preset });
   return (
     <div className="flex flex-col gap-2">

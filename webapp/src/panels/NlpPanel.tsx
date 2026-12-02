@@ -44,6 +44,9 @@ export function NlpPanel() {
     'Tim Cook announced that Apple will open a new research lab in Copenhagen next spring.',
   );
   const [result, setResult] = useStoredState<NlpAnalyzeResponse | null>('sidecar.nlp.result', null);
+  // The text the result was computed from: entity offsets point into it, not
+  // into whatever the box holds after an edit.
+  const [analyzedText, setAnalyzedText] = useStoredState<string>('sidecar.nlp.analyzedText', '');
   const [showRaw, setShowRaw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +54,7 @@ export function NlpPanel() {
   const clear = () => {
     setText('');
     setResult(null);
+    setAnalyzedText('');
     setError(null);
     setShowRaw(false);
   };
@@ -59,7 +63,10 @@ export function NlpPanel() {
     setBusy(true);
     setError(null);
     try {
-      setResult(await api.nlpAnalyze(config, text));
+      const submitted = text;
+      const response = await api.nlpAnalyze(config, submitted);
+      setAnalyzedText(submitted);
+      setResult(response);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -90,7 +97,7 @@ export function NlpPanel() {
       {result && (
         <>
           <Card title="Entities">
-            <HighlightedText text={text} result={result} />
+            <HighlightedText text={analyzedText || text} result={result} />
             <div className="mt-3 flex gap-3 text-[10px] text-ink-3">
               <span><span className="mr-1 inline-block size-2 rounded-sm bg-indigo-a/40" />person</span>
               <span><span className="mr-1 inline-block size-2 rounded-sm bg-cyan-a/30" />place</span>
