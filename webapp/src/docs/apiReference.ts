@@ -28,7 +28,7 @@ export interface EndpointGroup {
 export const API_REFERENCE: EndpointGroup[] = [
   {
     title: 'Server',
-    note: 'Every service runs a bounded number of requests at once; a request that waits 10 s for a free slot gets 429 busy.',
+    note: 'Every service runs a bounded number of requests at once; a request that waits 10 s for a free slot gets 429 busy, and one whose response has not started after 120 s gets 504 timeout.',
     endpoints: [
       {
         method: 'GET',

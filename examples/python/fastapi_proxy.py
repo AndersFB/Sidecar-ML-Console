@@ -52,7 +52,8 @@ phone: httpx.AsyncClient = None  # type: ignore[assignment] — created in lifes
 async def lifespan(_: FastAPI):
     global phone
     headers = {"Authorization": f"Bearer {SIDECAR_TOKEN}"} if SIDECAR_TOKEN else {}
-    phone = httpx.AsyncClient(base_url=SIDECAR_URL, headers=headers, timeout=120)
+    # Above the phone's 120 s request timeout, so its JSON 504 comes through.
+    phone = httpx.AsyncClient(base_url=SIDECAR_URL, headers=headers, timeout=180)
     logger.info(f"proxying every endpoint to {SIDECAR_URL} — Swagger UI at /docs")
     yield
     await phone.aclose()

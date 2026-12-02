@@ -37,7 +37,9 @@ def _elapsed(response: httpx.Response) -> str:
 
 
 class SidecarClient:
-    def __init__(self, base_url: str, token: str | None = None, timeout: float = 120.0):
+    # Above the phone's 120 s request timeout, so its JSON 504 `timeout`
+    # arrives as a SidecarError instead of a client-side ReadTimeout.
+    def __init__(self, base_url: str, token: str | None = None, timeout: float = 180.0):
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"), headers=headers, timeout=timeout
