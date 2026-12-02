@@ -128,7 +128,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/vision/classify',
         summary: 'Whole-image classification against the built-in ~1000-class taxonomy.',
         params: [
-          { name: 'top_k', note: 'default 10' },
+          { name: 'top_k', note: 'default 10, 1–100' },
           { name: 'min_confidence', note: 'default 0.05' },
         ],
         response: '{ "classifications": [{ "label": "espresso", "confidence": 0.83 }, …] }',
@@ -200,7 +200,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/vision/hand-pose',
         summary: 'Hand joints with chirality (left / right) per detected hand.',
-        params: [{ name: 'max_hands', note: 'default 2' }],
+        params: [{ name: 'max_hands', note: 'default 2, 1–10' }],
         response: '{ "hands": [{ "chirality": "right", "joints": { "index_tip": { "x": …, "y": …, "confidence": … }, … } }] }',
         curl: "curl {{BASE}}/v1/vision/hand-pose -H 'Content-Type: image/jpeg' --data-binary @hand.jpg",
         python: 'phone.hand_pose("hand.jpg")',
