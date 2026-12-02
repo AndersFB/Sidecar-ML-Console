@@ -356,7 +356,9 @@ def voice_analyze(audio: Path = AUDIO) -> None:
 def respeak(
     audio: Path = AUDIO,
     out: Path = typer.Option(Path("respoken.wav")),
-    voice: str | None = typer.Option(None, help="Identifier from `demo.py voices`"),
+    voice: str | None = typer.Option(
+        None, help="Identifier from `demo.py voices` (default: a voice in the clip's language)"
+    ),
     locale: str | None = typer.Option(None),
 ) -> None:
     """Transcribe a clip and speak it back through a system voice."""

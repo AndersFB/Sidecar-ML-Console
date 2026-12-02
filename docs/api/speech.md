@@ -84,7 +84,7 @@ as query parameters or as JSON fields alongside `audio_base64`:
 
 | Option | Default | Notes |
 |---|---|---|
-| `locale` | `en-US` | BCP-47, case-insensitive, `_` accepted; a bare language matches its first region (`en` → `en-US`); an empty value means `en-US`. Unsupported, or a code with no language part (e.g. `-`) → `400` pointing at [`…/locales`](#get-v1speechtranscribelocales) |
+| `locale` | `en-US` | BCP-47, case-insensitive, `_` accepted; a bare language picks, in order, a region of it whose model is installed (the language's default region first if several are), else its default region (`en` → `en-US`, `da` → `da-DK`, `de` → `de-DE`), else the alphabetically first supported region; an empty value means `en-US`. Unsupported, or a code with no language part (e.g. `-`) → `400` pointing at [`…/locales`](#get-v1speechtranscribelocales) |
 | `download` | `false` | Boolean (`true`/`false`, `1`/`0`, `yes`/`no`; anything else → `400`). If the locale's model is missing, download and install it first (can take minutes — keep the app foregrounded), then transcribe |
 
 ```bash

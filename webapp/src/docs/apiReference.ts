@@ -370,7 +370,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/speech/transcribe',
         summary: 'Fully on-device speech-to-text with timed segments.',
         params: [
-          { name: 'locale', note: 'e.g. en-US (query or JSON field)' },
+          { name: 'locale', note: 'e.g. en-US (query or JSON field); a bare language (en) prefers an installed region, else its default region (en-US)' },
           { name: 'download', note: 'query or JSON "download": true opts into fetching a missing language model (slow); a query value that is not a boolean → 400' },
         ],
         response:
@@ -438,8 +438,8 @@ export const API_REFERENCE: EndpointGroup[] = [
           'Transcribe the clip and speak it back through a system voice — a genuinely different speaker, at the cost of the original prosody.',
         params: [
           { name: 'audio_base64', note: 'required' },
-          { name: 'voice', note: 'identifier or language from /v1/speech/voices; unknown → 400 before transcribing' },
-          { name: 'locale', note: 'recognition locale; defaults to the transcriber’s own choice' },
+          { name: 'voice', note: 'identifier or language from /v1/speech/voices; unknown → 400 before transcribing; default: a system voice in the clip’s language (en-US if none)' },
+          { name: 'locale', note: 'recognition locale, transcribe rules; default en-US' },
           { name: 'parameters', note: 'voice-changer effects applied after synthesis' },
         ],
         response:
