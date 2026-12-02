@@ -16,7 +16,7 @@ from fastmcp.client import Client
 from sidecar_ml_mcp.gating import ALWAYS_ON, tool_routes
 from sidecar_ml_mcp.server import mcp
 
-# All 43 routes from docs/API.md.
+# All 41 routes from docs/API.md.
 ALL_ROUTES = {
     "GET /",
     "GET /health",

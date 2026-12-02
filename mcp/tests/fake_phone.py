@@ -218,7 +218,8 @@ async def faces(request: Request):
         "image": {"width": 100, "height": 50},
         "faces": [{"box_px": {"x": 1, "y": 2, "width": 30, "height": 30},
                    "yaw_deg": 1.5, "pitch_deg": -2.0, "roll_deg": 0.5,
-                   "landmarks": {"left_pupil": [[1.0, 2.0]], "face_contour": [[0, 0]] * 40}}],
+                   "landmarks": {"left_pupil": [{"x": 1.0, "y": 2.0}],
+                                 "face_contour": [{"x": 0, "y": 0}] * 40}}],
     })
 
 
@@ -241,7 +242,7 @@ async def document(request: Request):
     return JSONResponse({
         "detected": True, "confidence": 0.88,
         "image": {"width": 100, "height": 50},
-        "quad_px": [[0, 0], [10, 0], [10, 10], [0, 10]],
+        "quad_px": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}, {"x": 0, "y": 10}],
         "corrected": _envelope(PNG, "image/png", width=1, height=1),
     })
 
@@ -393,7 +394,7 @@ async def nlp_analyze(request: Request):
     return JSONResponse({"language": "en", "sentiment": 0.6,
                          "language_hypotheses": [{"language": "en", "confidence": 0.99}],
                          "entities": [{"text": "Anders", "type": "person", "start": 0, "end": 6}],
-                         "tokens": [{"text": "Anders", "lemma": "anders", "pos": "noun"}]})
+                         "tokens": [{"text": "Anders", "lemma": "anders", "pos": "Noun"}]})
 
 
 async def nlp_embed(request: Request):

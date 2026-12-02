@@ -134,8 +134,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 400 | `bad_request` | Malformed input: body, query values, undecodable image/audio |
 | 400 | `context_length_exceeded` · `content_filter` · `unsupported_language` | Chat-specific rejections |
 | 401 | `unauthorized` | Missing or wrong bearer token |
-| 404 | `not_found` | Unknown path |
-| 405 | `method_not_allowed` | Known path, wrong method |
+| 404 | `not_found` | Unknown path, or a known path with the wrong method |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), or the on-device model is rate-limiting |
 | 500 | `internal_error` | Unexpected failure |
@@ -179,7 +178,7 @@ upgrade to a WebSocket. The frame type splits the protocol:
   mid-stream without interrupting the media.
 
 ```json
-{ "type": "format",     "sample_rate": 48000 }   // voice, before the first audio frame
+{ "type": "format",     "sample_rate": 48000 }   // voice, before the first audio frame; 8000–96000
 { "type": "parameters", "parameters": { "pitch_cents": -800 } }
 ```
 
@@ -195,8 +194,9 @@ camera/mic, already transformed, and take the same `?preset=` and per-field
 query overrides as their one-shot counterparts. Both answer `503` when the app
 isn't supplying capture.
 
-**Admission.** One slot per modality — a second client gets
-`429 busy`, and a voice stream never blocks a face stream. A session that
+**Admission.** One slot per modality, and a voice stream never blocks a face
+stream. A second WebSocket client gets an `{"type":"error"}` frame and the
+socket closes; a second broadcast client gets `429 busy`. A session that
 sends nothing for **30 seconds** is assumed dead and closed; sending anything
 at all resets the clock. Streams are admitted separately from the ordinary
 endpoint limiters, so a minutes-long stream never stalls the one-shot routes.

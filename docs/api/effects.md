@@ -225,7 +225,8 @@ image, so it is not downscaled.
 ## Streaming
 
 Four long-lived routes. See [Streaming](../API.md#streaming) for the shared
-rules — one slot per modality, `429 busy` when taken, a 30 s idle timeout, and
+rules — one slot per modality (when taken: an error frame on a WebSocket,
+`429 busy` on a broadcast), a 30 s idle timeout, and
 the `?token=` auth fallback.
 
 ### `GET /v1/voice/stream`
@@ -241,6 +242,8 @@ a query parameter:
 ```json
 { "type": "format", "sample_rate": 48000 }
 ```
+
+`sample_rate` must be 8000–96000.
 
 Then retune at any time, with no interruption to the audio:
 

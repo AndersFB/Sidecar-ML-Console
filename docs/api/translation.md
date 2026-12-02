@@ -65,5 +65,11 @@ Errors:
 | `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, or an unsupported `source`→`target` pair |
 | `503 capability_unavailable` | Pair supported but not downloaded — download it in the app (Settings → Translation) |
 | `503 capability_unavailable` | Translation not supported on this device |
+| `503 capability_unavailable` | "Translation timed out" — no answer within 110 s |
+
+The pair check above runs only when `source` is given. Without `source` it is
+skipped, so a pair that is not downloaded is not caught up front: the request
+waits and ends in `503` "Translation timed out" after up to 110 s. Pass
+`source` (or check `GET /v1/translation/languages`) for a fast, specific error.
 
 **Python:** `phone.translate("Good morning", target="de")` → `"Guten Morgen"`
