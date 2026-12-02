@@ -302,6 +302,9 @@ ffplay 'http://PHONE:8080/v1/voice/broadcast?preset=robot'
 
 **Python:** `phone.voice_broadcast(preset="robot")`
 
-Both broadcast routes answer `503 capability_unavailable` when the app isn't
-supplying capture — the camera and microphone belong to the app process, not
-the server package.
+Broadcasts are **off by default**: until the phone's owner turns on
+Settings → Allow broadcasts in the app, both routes answer
+`403 forbidden` and never turn the camera or microphone on. Turning the switch
+off also ends broadcasts that are running. Both routes answer
+`503 capability_unavailable` when the app isn't supplying capture — the camera
+and microphone belong to the app process, not the server package.

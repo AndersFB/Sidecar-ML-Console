@@ -134,6 +134,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 400 | `bad_request` | Malformed input: body, query values, undecodable image/audio |
 | 400 | `context_length_exceeded` · `content_filter` · `unsupported_language` | Chat-specific rejections |
 | 401 | `unauthorized` | Missing or wrong bearer token |
+| 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
 | 404 | `not_found` | Unknown path, or a known path with the wrong method |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), or the on-device model is rate-limiting |
@@ -191,8 +192,9 @@ malformed control frame is reported and the connection **stays open**.
 (`multipart/x-mixed-replace`, so a bare `<img src>` renders it) and
 `GET /v1/voice/broadcast` serves a streaming WAV. Both carry the phone's *own*
 camera/mic, already transformed, and take the same `?preset=` and per-field
-query overrides as their one-shot counterparts. Both answer `503` when the app
-isn't supplying capture.
+query overrides as their one-shot counterparts. Both answer `403 forbidden`
+until the phone's owner turns on Settings → Allow broadcasts (off by default),
+and `503` when the app isn't supplying capture.
 
 **Admission.** One slot per modality, and a voice stream never blocks a face
 stream. A second WebSocket client gets an `{"type":"error"}` frame and the

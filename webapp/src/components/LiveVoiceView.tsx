@@ -174,7 +174,8 @@ export function VoiceBroadcastView({ preset }: { preset?: string }) {
       <audio src={src} controls autoPlay className="w-full" data-testid="voice-broadcast" />
       <p className="text-xs text-ink-3">
         The phone's own microphone, transformed on-device and streamed as WAV.
-        Answers 503 when the app isn't supplying capture.
+        Nothing plays? Broadcasts are off by default: turn on Settings → Allow
+        broadcasts in the app (it answers 403 until then).
       </p>
     </div>
   );
