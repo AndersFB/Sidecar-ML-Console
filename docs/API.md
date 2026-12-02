@@ -89,10 +89,14 @@ Anything else answers `401`:
   image.
 - **Audio containers:** WAV, M4A/AAC, MP3, AIFF, CAF, FLAC. Browser-recorded
   webm/opus is **not** decodable — record to WAV (the web console does).
-- **Query parameters:** booleans accept `1/true/yes` and `0/false/no`;
-  malformed numbers silently fall back to their defaults.
+- **Query parameters:** booleans accept `1/true/yes` and `0/false/no`. The
+  vision endpoints answer `400` for an unknown option value, a malformed
+  number or one outside its range (the message lists what is allowed); the
+  other endpoints still fall back to the default for a malformed number.
 - **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`);
-  requests time out after 120 s.
+  images analyzed at full resolution are capped at 100 megapixels
+  (`413 image_too_large`, checked before decoding); requests time out after
+  120 s.
 
 ### Receiving data
 
@@ -132,7 +136,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 401 | `unauthorized` | Missing or wrong bearer token |
 | 404 | `not_found` | Unknown path |
 | 405 | `method_not_allowed` | Known path, wrong method |
-| 413 | `payload_too_large` | Body exceeds 50 MB |
+| 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), or the on-device model is rate-limiting |
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |

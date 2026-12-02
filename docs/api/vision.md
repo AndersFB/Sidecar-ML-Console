@@ -15,7 +15,9 @@ coordinates match the image as you see it. Responses echo
 
 `classify`, `feature-print` and `similarity` downscale to a 2048 px long edge
 before analysis (they return no coordinates); every endpoint that returns
-coordinates analyzes at full resolution. Two vision requests run concurrently;
+coordinates analyzes at full resolution, up to 100 megapixels (larger images
+answer `413 image_too_large`). Unknown option values and out-of-range numbers
+answer `400` with the allowed values. Two vision requests run concurrently;
 a further request waits up to 10 s for its turn, then gets `429 busy`.
 
 ### Live video
@@ -103,8 +105,8 @@ Whole-image classification against Apple's built-in ~1000-class taxonomy.
 
 | Query | Default | Notes |
 |---|---|---|
-| `top_k` | `10` | Maximum labels returned (minimum 1) |
-| `min_confidence` | `0.05` | Drop weaker labels |
+| `top_k` | `10` | Maximum labels returned, 1–100 |
+| `min_confidence` | `0.05` | Drop weaker labels, 0–1 |
 
 ```bash
 curl 'http://PHONE:8080/v1/vision/classify?top_k=5' \
@@ -294,7 +296,7 @@ Hand joints with chirality per detected hand.
 
 | Query | Default | Notes |
 |---|---|---|
-| `max_hands` | `2` | Detection cap (minimum 1) |
+| `max_hands` | `2` | Detection cap, 1–10 |
 
 ```bash
 curl http://PHONE:8080/v1/vision/hand-pose -H 'Content-Type: image/jpeg' --data-binary @hand.jpg

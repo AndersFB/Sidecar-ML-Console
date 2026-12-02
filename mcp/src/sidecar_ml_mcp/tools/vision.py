@@ -88,7 +88,7 @@ def register(mcp: FastMCP) -> None:
 
         Args:
             image: A local file path, an http(s) URL, or base64-encoded image data.
-            top_k: Maximum labels to return, highest confidence first.
+            top_k: Maximum labels to return (1-100), highest confidence first.
             min_confidence: Drop labels below this confidence (0-1).
         """
         phone = get_connection()
@@ -249,7 +249,7 @@ def register(mcp: FastMCP) -> None:
 
         Args:
             image: A local file path, an http(s) URL, or base64-encoded image data.
-            max_hands: Maximum hands to detect.
+            max_hands: Maximum hands to detect (1-10).
             min_confidence: Drop joints the model is less sure about than this.
         """
         phone = get_connection()
