@@ -64,7 +64,7 @@ def register(mcp: FastMCP) -> None:
         """Identify a song from a recording, via Shazam.
 
         The only capability that leaves the device — the audio fingerprint of the
-        first ~15 seconds is sent to Apple for catalog matching. Everything else
+        first 12 seconds is sent to Apple for catalog matching. Everything else
         in this server runs entirely on the phone.
 
         Args:

@@ -15,7 +15,7 @@ the phone — it is returned to you as 16-bit PCM WAV.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `text` | string, **required** | Up to 5000 characters |
+| `text` | string, **required** | Up to 5000 characters; empty or whitespace-only → `400` |
 | `voice` | string | A voice `identifier` from [`GET /v1/speech/voices`](#get-v1speechvoices), or a BCP-47 language code (best voice for that language). Default: the system `en-US` voice. Unknown values → `400` |
 | `rate` | number | Speaking rate 0–1 (clamped), default ≈ 0.5 |
 | `pitch` | number | Pitch multiplier 0.5–2 (clamped), default 1 |
@@ -85,7 +85,7 @@ as query parameters or as JSON fields alongside `audio_base64`:
 | Option | Default | Notes |
 |---|---|---|
 | `locale` | `en-US` | BCP-47, case-insensitive, `_` accepted; a bare language matches its first region (`en` → `en-US`); an empty value means `en-US`. Unsupported, or a code with no language part (e.g. `-`) → `400` pointing at [`…/locales`](#get-v1speechtranscribelocales) |
-| `download` | `false` | If the locale's model is missing, download and install it first (can take minutes — keep the app foregrounded), then transcribe |
+| `download` | `false` | Boolean (`true`/`false`, `1`/`0`, `yes`/`no`; anything else → `400`). If the locale's model is missing, download and install it first (can take minutes — keep the app foregrounded), then transcribe |
 
 ```bash
 curl 'http://PHONE:8080/v1/speech/transcribe?locale=en-US' \

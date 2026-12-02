@@ -121,7 +121,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/vision/barcodes',
         summary: 'QR / EAN / Code128 / … payloads with bounding boxes.',
-        params: [{ name: 'symbologies', note: 'restrict, e.g. qr,ean13 — an unknown name → 400' }],
+        params: [{ name: 'symbologies', note: 'restrict, e.g. qr,ean13 — an unknown name → 400; empty means all' }],
         response: '{ "barcodes": [{ "symbology": "qr", "payload": "https://…", "box_px": { … } }] }',
         curl: "curl {{BASE}}/v1/vision/barcodes -H 'Content-Type: image/png' --data-binary @code.png",
         python: 'phone.barcodes("code.png")',
@@ -248,12 +248,12 @@ export const API_REFERENCE: EndpointGroup[] = [
           'Reshape and restyle every face in a photo. Zero faces is a normal outcome — the image comes back untouched with "faces": 0.',
         params: [
           { name: 'preset', note: 'query or JSON — applied first; "parameters" replaces it, query fields override both' },
-          { name: 'eye_size / nose_width / mouth_size / chin_length / face_width / swirl', note: 'query or JSON "parameters" — −1…1, 0 is identity' },
-          { name: 'smoothing', note: 'query or JSON "parameters" — 0…1' },
-          { name: 'warmth', note: 'query or JSON "parameters" — −1…1' },
+          { name: 'eye_size / nose_width / mouth_size / chin_length / face_width / swirl', note: 'query or JSON "parameters" — −1…1, 0 is identity; numbers are clamped, a non-number query value → 400' },
+          { name: 'smoothing', note: 'query or JSON "parameters" — 0…1; a non-number query value → 400' },
+          { name: 'warmth', note: 'query or JSON "parameters" — −1…1; a non-number query value → 400' },
           { name: 'brightness / saturation', note: 'JSON "parameters" only — −1…1' },
-          { name: 'style / style_amount', note: 'query or JSON "parameters" — see /v1/face/presets; amount 0…1' },
-          { name: 'mask_to_face', note: 'query or JSON "parameters" — true (default) composites through a face-shaped mask so the background is untouched' },
+          { name: 'style / style_amount', note: 'query or JSON "parameters" — see /v1/face/presets (unknown style → 400); amount 0…1, a non-number query value → 400' },
+          { name: 'mask_to_face', note: 'query or JSON "parameters" — true (default) composites through a face-shaped mask so the background is untouched; a query value other than true/false/1/0/yes/no → 400' },
           { name: 'mask_feather / mask_expand', note: 'JSON "parameters" only — mask edge softness 0…1, mask growth −0.3…0.6' },
           { name: 'format', note: 'query only — png (default) | jpeg' },
         ],
@@ -346,7 +346,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/speech/speak',
         summary: 'Text-to-speech — returns a WAV envelope.',
         params: [
-          { name: 'text', note: 'required' },
+          { name: 'text', note: 'required, up to 5000 characters; empty or whitespace-only → 400' },
           { name: 'voice', note: 'voice identifier (see /v1/speech/voices) or a BCP-47 language code' },
           { name: 'rate', note: '0–1, default ≈0.5' },
           { name: 'pitch', note: '0.5–2, default 1' },
@@ -371,7 +371,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Fully on-device speech-to-text with timed segments.',
         params: [
           { name: 'locale', note: 'e.g. en-US (query or JSON field)' },
-          { name: 'download', note: 'JSON "download": true opts into fetching a missing language model (slow)' },
+          { name: 'download', note: 'query or JSON "download": true opts into fetching a missing language model (slow); a query value that is not a boolean → 400' },
         ],
         response:
           '{ "text": "…", "locale": "en-US",\n  "segments": [{ "text": "…", "start_s": 0.0, "end_s": 2.4 }] }\n// 503 capability_unavailable → model not installed; retry with "download": true\n// empty locale → en-US; a code with no language part (e.g. "-") → 400',
@@ -408,12 +408,12 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Apply the voice changer to a clip. Returns a WAV envelope.',
         params: [
           { name: 'preset', note: 'query or JSON — applied first; "parameters" replaces it, query fields override both' },
-          { name: 'pitch_cents', note: '−2400…2400 (±1200 is an octave)' },
-          { name: 'rate', note: '0.5…2 — also changes the output duration' },
-          { name: 'brightness / throat', note: '−1…1 spectral tilt and mid-band emphasis' },
-          { name: 'distortion / reverb', note: '0…1 wet/dry (query or JSON "parameters")' },
+          { name: 'pitch_cents', note: '−2400…2400 (±1200 is an octave); every number is clamped, a non-number query value → 400' },
+          { name: 'rate', note: '0.5…2 — also changes the output duration; a non-number query value → 400' },
+          { name: 'brightness / throat', note: '−1…1 spectral tilt and mid-band emphasis; a non-number query value → 400' },
+          { name: 'distortion / reverb', note: '0…1 wet/dry (query or JSON "parameters"); a non-number query value → 400' },
           { name: 'distortion_preset / reverb_preset', note: 'JSON "parameters" only — names from /v1/voice/presets' },
-          { name: 'gain_db', note: '−12…12' },
+          { name: 'gain_db', note: '−12…12; a non-number query value → 400' },
         ],
         response:
           '{ "content_type": "audio/wav", "data_base64": "…", "duration_s": 3.2, "sample_rate": 44100 }\n// Accept: audio/wav returns the raw bytes instead',
@@ -438,7 +438,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           'Transcribe the clip and speak it back through a system voice — a genuinely different speaker, at the cost of the original prosody.',
         params: [
           { name: 'audio_base64', note: 'required' },
-          { name: 'voice', note: 'identifier or language from /v1/speech/voices' },
+          { name: 'voice', note: 'identifier or language from /v1/speech/voices; unknown → 400 before transcribing' },
           { name: 'locale', note: 'recognition locale; defaults to the transcriber’s own choice' },
           { name: 'parameters', note: 'voice-changer effects applied after synthesis' },
         ],
@@ -559,8 +559,8 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/sound/classify',
         summary: 'Sound-event classification over sliding windows (~300 classes).',
         params: [
-          { name: 'window', note: 'window length in seconds, default 1.5, clamped to 0.5–15' },
-          { name: 'top_k', note: 'default 5, clamped to 1–20' },
+          { name: 'window', note: 'window length in seconds, default 1.5, clamped to 0.5–15; not a number → 400' },
+          { name: 'top_k', note: 'default 5, clamped to 1–20; not a whole number → 400' },
         ],
         response:
           '{ "duration_s": 4.0,\n  "windows": [{ "start_s": 0.0, "end_s": 1.5, "classifications": [{ "label": "dog_bark", "confidence": 0.8 }] }],\n  "top": [{ "label": "dog_bark", "confidence": 0.8 }] }',
@@ -578,7 +578,8 @@ export const API_REFERENCE: EndpointGroup[] = [
       {
         method: 'POST',
         path: '/v1/shazam/match',
-        summary: 'Identify a song via the Shazam catalog — the one endpoint that needs internet. ~10 s of audio is plenty.',
+        summary:
+          'Identify a song via the Shazam catalog — the one endpoint that needs internet. Fingerprints the first 12 s (~10 s is plenty); a clip under 3 s, silent or not music → 400.',
         response:
           '{ "matched": true, "media": { "title": "…", "artist": "…", "album": "…",\n  "apple_music_url": "…", "artwork_url": "…", "offset_s": 32.1, "shazam_id": "605236711" } }',
         curl: "curl {{BASE}}/v1/shazam/match -H 'Content-Type: audio/wav' --data-binary @clip.wav",

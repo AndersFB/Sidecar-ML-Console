@@ -14,8 +14,8 @@ over sliding windows of the clip.
 
 | Query | Default | Notes |
 |---|---|---|
-| `window` | `1.5` | Window length in seconds, clamped to 0.5–15. Windows overlap by 50% |
-| `top_k` | `5` | Labels per window and in the summary, clamped to 1–20 |
+| `window` | `1.5` | Window length in seconds, clamped to 0.5–15; not a number → `400`. Windows overlap by 50% |
+| `top_k` | `5` | Labels per window and in the summary, clamped to 1–20; not a whole number → `400` |
 
 ```bash
 curl 'http://PHONE:8080/v1/sound/classify?window=2' \
@@ -70,8 +70,9 @@ curl http://PHONE:8080/v1/sound/labels
 ### `POST /v1/shazam/match`
 
 Identifies a song via the Shazam catalog. The audio fingerprint is computed
-on-device from the **first ~15 seconds** of the clip (~10 s is plenty);
-catalog matching is the one operation in this API that needs internet.
+on-device from the **first 12 seconds** of the clip (ShazamKit accepts
+3–12 s; ~10 s is plenty); catalog matching is the one operation in this API
+that needs internet.
 
 ```bash
 curl http://PHONE:8080/v1/shazam/match -H 'Content-Type: audio/wav' --data-binary @clip.wav
@@ -95,6 +96,7 @@ curl http://PHONE:8080/v1/shazam/match -H 'Content-Type: audio/wav' --data-binar
 `offset_s` is where in the song the clip starts. Any `media` field the
 catalog does not know is omitted. No match is a normal response —
 `{ "matched": false }` — while network failure answers
-`503 capability_unavailable`.
+`503 capability_unavailable`. A clip ShazamKit cannot fingerprint (shorter
+than 3 s, silent, or not music) answers `400 bad_request`.
 
 **Python:** `phone.shazam("clip.wav")`
