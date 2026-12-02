@@ -174,7 +174,9 @@ def register(mcp: FastMCP) -> None:
         Args:
             audio: A local file path, an http(s) URL, or base64-encoded audio.
             voice: A voice identifier from list_voices, or a BCP-47 language tag.
-            locale: Recognition locale, e.g. "en-US". Defaults to the phone's choice.
+                Defaults to a system voice in the recognition locale's language
+                (set locale for a non-English clip; en-US if no voice speaks it).
+            locale: Recognition locale, e.g. "en-US" or a bare "da". Defaults to en-US.
             save_path: Where to write the WAV. Defaults to a temporary file.
         """
         phone = get_connection()

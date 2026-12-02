@@ -259,6 +259,9 @@ class SidecarClient:
     ) -> dict:
         """Transcribe the clip and speak it back through a system voice.
 
+        With no `voice`, the phone picks a voice in the recognition locale's language
+        (pass `locale` for a non-English clip; it defaults to en-US).
+
         Returns the envelope including `text`; the raw `Accept: audio/wav` path
         would give bytes only, so the transcript is JSON-path-only.
         """
