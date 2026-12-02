@@ -3,6 +3,7 @@ import { api, audioEnvelopeToBlob } from '../api/client';
 import type { Voice } from '../api/types';
 import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
@@ -18,7 +19,7 @@ export function SpeakPanel() {
   const [rate, setRate] = usePersistentState('sidecar.speak.rate', 0.5);
   const [audioUrl, setAudio] = useStoredMediaUrl('sidecar.speak.audio');
   const [duration, setDuration] = useStoredState<number | null>('sidecar.speak.duration', null);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function SpeakPanel() {
   }, [connectedConfig, status, setVoice]);
 
   const clear = () => {
+    invalidate();
     setText('');
     setAudio(null);
     setDuration(null);
@@ -51,17 +53,15 @@ export function SpeakPanel() {
 
   const run = async () => {
     if (!text.trim()) return;
-    setBusy(true);
     setError(null);
-    try {
-      const envelope = await api.speak(config, text, voice || undefined, rate);
-      setAudio(audioEnvelopeToBlob(envelope));
-      setDuration(envelope.duration_s);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.speak(config, text, voice || undefined, rate),
+      (envelope) => {
+        setAudio(audioEnvelopeToBlob(envelope));
+        setDuration(envelope.duration_s);
+      },
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (

@@ -4,6 +4,7 @@ import type { TranscribeResponse } from '../api/types';
 import { AudioInput } from '../components/AudioInput';
 import { Button, Card, CopyButton, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -16,11 +17,12 @@ export function TranscribePanel() {
     'sidecar.transcribe.result',
     null,
   );
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
   const clear = () => {
+    invalidate();
     setAudio(null);
     setResult(null);
     setError(null);
@@ -45,20 +47,17 @@ export function TranscribePanel() {
 
   const run = async () => {
     if (!audio) return;
-    setBusy(true);
     setError(null);
-    try {
-      setResult(await api.transcribe(config, audio, locale));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.transcribe(config, audio, locale),
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
     <div className="flex flex-col gap-3">
-      <AudioInput key={inputKey} onAudio={(blob) => { setAudio(blob); setResult(null); }} />
+      <AudioInput key={inputKey} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
       <div className="flex items-center gap-3">
         <input
           className={`${inputClass} w-28`}

@@ -4,6 +4,7 @@ import type { SoundClassifyResponse } from '../api/types';
 import { AudioInput } from '../components/AudioInput';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
 export function SoundPanel() {
@@ -13,11 +14,12 @@ export function SoundPanel() {
     'sidecar.sound.result',
     null,
   );
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
   const clear = () => {
+    invalidate();
     setAudio(null);
     setResult(null);
     setError(null);
@@ -26,20 +28,17 @@ export function SoundPanel() {
 
   const run = async () => {
     if (!audio) return;
-    setBusy(true);
     setError(null);
-    try {
-      setResult(await api.soundClassify(config, audio));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.soundClassify(config, audio),
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
     <div className="flex flex-col gap-3">
-      <AudioInput key={inputKey} onAudio={(blob) => { setAudio(blob); setResult(null); }} />
+      <AudioInput key={inputKey} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!audio || busy}>Detect sounds</Button>
         <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !result && !error)}>

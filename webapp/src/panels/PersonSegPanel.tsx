@@ -3,6 +3,7 @@ import { api, envelopeToBlob } from '../api/client';
 import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
@@ -16,11 +17,12 @@ export function PersonSegPanel() {
   );
   const [quality, setQuality] = usePersistentState('sidecar.personseg.quality', 'balanced');
   const [resultUrl, setResult] = useStoredMediaUrl('sidecar.personseg.result');
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
   const clear = () => {
+    invalidate();
     setImage(null);
     setResult(null);
     setError(null);
@@ -29,16 +31,12 @@ export function PersonSegPanel() {
 
   const run = async () => {
     if (!image) return;
-    setBusy(true);
     setError(null);
-    try {
-      const envelope = await api.personSegmentation(config, image.file, quality);
-      setResult(envelopeToBlob(envelope));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.personSegmentation(config, image.file, quality),
+      (envelope) => setResult(envelopeToBlob(envelope)),
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -46,12 +44,12 @@ export function PersonSegPanel() {
       <ImageDropzone
         key={inputKey}
         preview={image?.previewUrl ?? null}
-        onPick={(picked) => { setImage(picked); setResult(null); }}
+        onPick={(picked) => { invalidate(); setImage(picked); setResult(null); }}
       />
       <div className="flex items-center gap-3">
         <select
           value={quality}
-          onChange={(event) => setQuality(event.target.value)}
+          onChange={(event) => { invalidate(); setQuality(event.target.value); }}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"
         >
           <option value="fast">Fast</option>

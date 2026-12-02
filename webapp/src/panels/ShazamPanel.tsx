@@ -4,17 +4,19 @@ import type { ShazamResponse } from '../api/types';
 import { AudioInput } from '../components/AudioInput';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
 export function ShazamPanel() {
   const { config } = useConnection();
   const [audio, setAudio] = useStoredState<Blob | null>('sidecar.shazam.audio', null);
   const [result, setResult] = useStoredState<ShazamResponse | null>('sidecar.shazam.result', null);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
   const clear = () => {
+    invalidate();
     setAudio(null);
     setResult(null);
     setError(null);
@@ -23,15 +25,12 @@ export function ShazamPanel() {
 
   const run = async () => {
     if (!audio) return;
-    setBusy(true);
     setError(null);
-    try {
-      setResult(await api.shazam(config, audio));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.shazam(config, audio),
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -40,7 +39,7 @@ export function ShazamPanel() {
         Record ~10 seconds of a song. The fingerprint is computed on the phone; matching uses
         Apple's Shazam catalog (internet required).
       </p>
-      <AudioInput key={inputKey} onAudio={(blob) => { setAudio(blob); setResult(null); }} />
+      <AudioInput key={inputKey} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!audio || busy}>Identify song</Button>
         <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !result && !error)}>

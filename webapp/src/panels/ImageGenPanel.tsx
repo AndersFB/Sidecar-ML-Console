@@ -5,6 +5,7 @@ import { ImageDropzone, revivePickedImage, type PickedImage } from '../component
 import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { base64ToBlob } from '../utils/base64';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrls } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
@@ -32,7 +33,7 @@ export function ImageGenPanel() {
   const [style, setStyle] = usePersistentState('sidecar.imagegen.style', '');
   const [count, setCount] = usePersistentState('sidecar.imagegen.count', 1);
   const [images, setImages] = useStoredMediaUrls('sidecar.imagegen.images');
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export function ImageGenPanel() {
   }, [connectedConfig, status, setStyle]);
 
   const clear = () => {
+    invalidate();
     setPrompt('');
     setPhoto(null);
     setImages([]);
@@ -70,24 +72,22 @@ export function ImageGenPanel() {
     // Branch before the call rather than inside it, so `photo` narrows.
     if (mode === 'stylize' && !photo) return;
     if (mode === 'generate' && !prompt.trim()) return;
-    setBusy(true);
     setError(null);
-    try {
-      const response = photo && mode === 'stylize'
-        ? await api.imageStylize(
-            config,
-            photo.file,
-            prompt.trim() || undefined,
-            count,
-            style || undefined,
-          )
-        : await api.imageGenerate(config, prompt, count, style || undefined);
-      setImages(response.data.map((item) => base64ToBlob(item.b64_json, 'image/png')));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () =>
+        photo && mode === 'stylize'
+          ? api.imageStylize(
+              config,
+              photo.file,
+              prompt.trim() || undefined,
+              count,
+              style || undefined,
+            )
+          : api.imageGenerate(config, prompt, count, style || undefined),
+      (response) =>
+        setImages(response.data.map((item) => base64ToBlob(item.b64_json, 'image/png'))),
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -101,7 +101,7 @@ export function ImageGenPanel() {
           </p>
           <ImageDropzone
             preview={photo?.previewUrl ?? null}
-            onPick={(picked) => { setPhoto(picked); setImages([]); }}
+            onPick={(picked) => { invalidate(); setPhoto(picked); setImages([]); }}
           />
         </>
       )}

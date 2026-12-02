@@ -4,6 +4,7 @@ import type { SimilarityResponse } from '../api/types';
 import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
 export function SimilarityPanel() {
@@ -22,11 +23,12 @@ export function SimilarityPanel() {
     'sidecar.similarity.result',
     null,
   );
-  const [busy, setBusy] = useState(false);
+  const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
   const [inputKey, setInputKey] = useState(0);
 
   const clear = () => {
+    invalidate();
     setImageA(null);
     setImageB(null);
     setResult(null);
@@ -36,15 +38,12 @@ export function SimilarityPanel() {
 
   const run = async () => {
     if (!imageA || !imageB) return;
-    setBusy(true);
     setError(null);
-    try {
-      setResult(await api.similarity(config, imageA.file, imageB.file));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+    await request(
+      () => api.similarity(config, imageA.file, imageB.file),
+      setResult,
+      (err) => setError(err instanceof Error ? err.message : String(err)),
+    );
   };
 
   return (
@@ -58,13 +57,13 @@ export function SimilarityPanel() {
           key={`a-${inputKey}`}
           label="Image A"
           preview={imageA?.previewUrl ?? null}
-          onPick={(picked) => { setImageA(picked); setResult(null); }}
+          onPick={(picked) => { invalidate(); setImageA(picked); setResult(null); }}
         />
         <ImageDropzone
           key={`b-${inputKey}`}
           label="Image B"
           preview={imageB?.previewUrl ?? null}
-          onPick={(picked) => { setImageB(picked); setResult(null); }}
+          onPick={(picked) => { invalidate(); setImageB(picked); setResult(null); }}
         />
       </div>
       <div className="flex items-center gap-3">
