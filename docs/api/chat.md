@@ -44,14 +44,14 @@ output.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `messages` | array, **required** | `{role, content}` items; roles `system` / `user` / `assistant`; `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only) |
+| `messages` | array, **required** | `{role, content}` items; roles `system` / `developer` (treated like `system`) / `user` / `assistant`, and the final message must be `user` (else `400`); `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only) |
 | `temperature` | number | Sampling temperature |
 | `max_tokens` | int | Response token cap (`max_completion_tokens` is also accepted and wins) |
 | `stream` | bool | `true` → Server-Sent Events (below) |
 | `stream_options` | object | `{"include_usage": true}` adds a last chunk with `usage` (below) |
 | `response_format` | object | `{"type": "json_object"}` or `{"type": "json_schema", …}` (below) |
 | `model` | string | Accepted and ignored — there is only one model |
-| `tools`, `functions`, `stop`, `n` > 1, `tool_choice` `"required"` or naming a function | — | Not supported by the on-device model: `400` rather than silently ignored. Empty values (`tools: []`, `stop: null`, `n: 1`) and `tool_choice` `"none"` / `"auto"` are fine |
+| `tools`, `functions`, `stop`, `n` other than 1, `tool_choice` `"required"` or naming a function | — | Not supported by the on-device model: `400` rather than silently ignored. Empty values (`tools: []`, `stop: null`, `n: 1`) and `tool_choice` `"none"` / `"auto"` are fine |
 
 ```bash
 curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{

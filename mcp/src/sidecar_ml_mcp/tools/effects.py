@@ -87,8 +87,10 @@ def register(mcp: FastMCP) -> None:
         """List the voice-changer presets and the effect-preset names it accepts.
 
         Returns the preset table plus the valid `distortion_preset` and
-        `reverb_preset` names — pass one of those to transform_voice rather than
-        guessing, since an unknown name is rejected.
+        `reverb_preset` names. Those two are set only inside a preset's (or a
+        JSON request's) parameters; transform_voice takes a `preset` id plus
+        numeric overrides (pitch_cents, rate, brightness, throat, distortion,
+        reverb, gain_db), not effect-preset names.
         """
         phone = get_connection()
         await phone.require(ROUTES["list_voice_presets"])

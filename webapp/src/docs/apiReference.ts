@@ -28,6 +28,7 @@ export interface EndpointGroup {
 export const API_REFERENCE: EndpointGroup[] = [
   {
     title: 'Server',
+    note: 'Every service runs a bounded number of requests at once; a request that waits 10 s for a free slot gets 429 busy.',
     endpoints: [
       {
         method: 'GET',
@@ -77,12 +78,12 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary:
           'OpenAI chat-completions shape against the on-device foundation model. Streaming uses SSE with chat.completion.chunk frames and a final data: [DONE]. Usage tokens are estimated.',
         params: [
-          { name: 'messages', note: 'system / user / assistant; string or text-parts content' },
+          { name: 'messages', note: 'system / developer (same as system) / user / assistant; string or text-parts content; the last must be user' },
           { name: 'temperature', note: 'sampling temperature' },
           { name: 'max_tokens', note: 'also accepts max_completion_tokens' },
           { name: 'stream', note: 'true → Server-Sent Events' },
           { name: 'stream_options', note: '{"include_usage": true} → a last chunk with usage' },
-          { name: 'tools / stop / n > 1', note: 'not supported → 400' },
+          { name: 'tools / stop / n ≠ 1', note: 'not supported → 400' },
           {
             name: 'response_format',
             note: '{"type": "json_object"} or {"type": "json_schema", "json_schema": {name, schema}} → guided generation',
@@ -90,7 +91,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'model', note: 'accepted and ignored' },
         ],
         response:
-          '{ "choices": [{ "message": { "role": "assistant", "content": "…" } }],\n  "usage": { "total_tokens": 42, "estimated": true } }\n// errors: 400 context_length_exceeded (~4k-token window), 400 content_filter, 429 busy',
+          '{ "choices": [{ "message": { "role": "assistant", "content": "…" }, "finish_reason": "stop" }],\n  "usage": { "total_tokens": 42, "estimated": true } }\n// finish_reason "length" when the answer used the whole max_tokens budget (iOS 26.4+; else "stop")\n// errors: 400 context_length_exceeded (~4k-token window), 400 content_filter, 400 unsupported_language, 429 busy\n// streaming: an error before the first token is a real HTTP status, after it an in-band error frame',
         curl:
           "curl {{BASE}}/v1/chat/completions -H 'Content-Type: application/json' -d '{\n  \"messages\": [{\"role\": \"user\", \"content\": \"Two-line poem about lighthouses.\"}]\n}'",
         python:
@@ -100,7 +101,7 @@ export const API_REFERENCE: EndpointGroup[] = [
   },
   {
     title: 'Vision',
-    note: 'Send the image as a raw body (Content-Type: image/jpeg, image/png, …) or as JSON {"image_base64": "…"}. All coordinates are pixels with the origin at the top-left; EXIF orientation is applied server-side. Responses echo image {width, height}. Binary outputs default to a JSON envelope {content_type, data_base64}; send Accept: image/png for raw bytes.',
+    note: 'Send the image as a raw body (Content-Type: image/jpeg, image/png, …) or as JSON {"image_base64": "…"}. All coordinates are pixels with the origin at the top-left; EXIF orientation is applied server-side. Responses echo image {width, height}. Binary outputs default to a JSON envelope {content_type, data_base64}; send Accept: image/png for raw bytes. An unknown option value or an out-of-range number → 400; images over 100 megapixels → 413 image_too_large.',
     endpoints: [
       {
         method: 'POST',
@@ -120,7 +121,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/vision/barcodes',
         summary: 'QR / EAN / Code128 / … payloads with bounding boxes.',
-        params: [{ name: 'symbologies', note: 'restrict, e.g. qr,ean13' }],
+        params: [{ name: 'symbologies', note: 'restrict, e.g. qr,ean13 — an unknown name → 400' }],
         response: '{ "barcodes": [{ "symbology": "qr", "payload": "https://…", "box_px": { … } }] }',
         curl: "curl {{BASE}}/v1/vision/barcodes -H 'Content-Type: image/png' --data-binary @code.png",
         python: 'phone.barcodes("code.png")',
@@ -153,7 +154,8 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'image_a_base64', note: 'first image' },
           { name: 'image_b_base64', note: 'second image' },
         ],
-        response: '{ "distance": 0.61, "similarity_hint": "similar" }',
+        response: '{ "distance": 0.61, "similarity_hint": "very similar" }' +
+          '\n// similarity_hint: near duplicate | very similar | related | different',
         curl:
           'curl {{BASE}}/v1/vision/similarity -H \'Content-Type: application/json\' -d \'{\n  "image_a_base64": "…", "image_b_base64": "…"\n}\'',
         python: 'phone.similarity("a.jpg", "b.jpg")',
@@ -246,12 +248,14 @@ export const API_REFERENCE: EndpointGroup[] = [
           'Reshape and restyle every face in a photo. Zero faces is a normal outcome — the image comes back untouched with "faces": 0.',
         params: [
           { name: 'preset', note: 'query or JSON — applied first; "parameters" replaces it, query fields override both' },
-          { name: 'eye_size / nose_width / mouth_size / chin_length / face_width / swirl', note: '−1…1, 0 is identity' },
-          { name: 'smoothing', note: '0…1' },
-          { name: 'warmth / brightness / saturation', note: '−1…1' },
-          { name: 'style / style_amount', note: 'see /v1/face/presets; amount 0…1' },
-          { name: 'mask_to_face', note: 'true (default) composites through a face-shaped mask so the background is untouched' },
-          { name: 'format', note: 'png (default) | jpeg' },
+          { name: 'eye_size / nose_width / mouth_size / chin_length / face_width / swirl', note: 'query or JSON "parameters" — −1…1, 0 is identity' },
+          { name: 'smoothing', note: 'query or JSON "parameters" — 0…1' },
+          { name: 'warmth', note: 'query or JSON "parameters" — −1…1' },
+          { name: 'brightness / saturation', note: 'JSON "parameters" only — −1…1' },
+          { name: 'style / style_amount', note: 'query or JSON "parameters" — see /v1/face/presets; amount 0…1' },
+          { name: 'mask_to_face', note: 'query or JSON "parameters" — true (default) composites through a face-shaped mask so the background is untouched' },
+          { name: 'mask_feather / mask_expand', note: 'JSON "parameters" only — mask edge softness 0…1, mask growth −0.3…0.6' },
+          { name: 'format', note: 'query only — png (default) | jpeg' },
         ],
         response:
           '{ "image": { "width": 1200, "height": 1600 }, "faces": 1,\n  "result": { "content_type": "image/png", "data_base64": "…", "width": 1200, "height": 1600 } }\n// Accept: image/png returns the raw bytes instead',
@@ -271,7 +275,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         response:
           '// server → client text frames\n{ "type": "ready", "session": "…" }\n{ "type": "error", "message": "Another client is already streaming face." }\n// one face stream at a time; 30s of silence closes it',
         curl: 'websocat ws://<phone-ip>:8080/v1/face/stream',
-        python: '# see examples/python/live_stream.py',
+        python: '# see phone.face_stream() in examples/python/client.py',
       },
       {
         method: 'GET',
@@ -357,7 +361,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/speech/voices',
         summary: 'All installed voices, including Personal Voice when authorized in the app.',
         response:
-          '{ "voices": [{ "identifier": "com.apple.voice.compact.en-US.Samantha", "name": "Samantha",\n  "language": "en-US", "quality": "compact", "is_personal": false, "is_novelty": false }] }',
+          '{ "voices": [{ "identifier": "com.apple.voice.compact.en-US.Samantha", "name": "Samantha",\n  "language": "en-US", "quality": "default", "is_personal": false, "is_novelty": false }] }',
         curl: 'curl {{BASE}}/v1/speech/voices',
         python: 'phone.voices()',
       },
@@ -370,7 +374,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'download', note: 'JSON "download": true opts into fetching a missing language model (slow)' },
         ],
         response:
-          '{ "text": "…", "locale": "en-US",\n  "segments": [{ "text": "…", "start_s": 0.0, "end_s": 2.4 }] }\n// 503 asset_not_installed → model needs downloading',
+          '{ "text": "…", "locale": "en-US",\n  "segments": [{ "text": "…", "start_s": 0.0, "end_s": 2.4 }] }\n// 503 capability_unavailable → model not installed; retry with "download": true\n// empty locale → en-US; a code with no language part (e.g. "-") → 400',
         curl:
           "curl '{{BASE}}/v1/speech/transcribe?locale=en-US' -H 'Content-Type: audio/wav' --data-binary @clip.wav",
         python: 'phone.transcribe("clip.wav", locale="en-US")["text"]',
@@ -407,7 +411,8 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'pitch_cents', note: '−2400…2400 (±1200 is an octave)' },
           { name: 'rate', note: '0.5…2 — also changes the output duration' },
           { name: 'brightness / throat', note: '−1…1 spectral tilt and mid-band emphasis' },
-          { name: 'distortion / reverb', note: '0…1 wet/dry, with distortion_preset / reverb_preset names' },
+          { name: 'distortion / reverb', note: '0…1 wet/dry (query or JSON "parameters")' },
+          { name: 'distortion_preset / reverb_preset', note: 'JSON "parameters" only — names from /v1/voice/presets' },
           { name: 'gain_db', note: '−12…12' },
         ],
         response:
@@ -456,7 +461,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         response:
           '// server → client text frames\n{ "type": "ready", "session": "…" }\n{ "type": "error", "message": "Another client is already streaming voice." }\n// one voice stream at a time; 30s of silence closes it',
         curl: 'websocat ws://<phone-ip>:8080/v1/voice/stream',
-        python: '# see examples/python/live_stream.py',
+        python: '# see phone.voice_stream() in examples/python/client.py',
       },
       {
         method: 'GET',
@@ -513,6 +518,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         params: [
           { name: 'text', note: 'required' },
           { name: 'features', note: 'subset of ["language", "sentiment", "entities", "tokens"]; default all' },
+          { name: 'entities start / end', note: 'UTF-16 offsets (what JavaScript slice() indexes by)' },
         ],
         response:
           '{ "language": "en", "language_hypotheses": [{ "language": "en", "confidence": 0.996 }], "sentiment": 0.6,\n  "entities": [{ "text": "Copenhagen", "type": "place", "start": 8, "end": 18 }],\n  "tokens": [{ "text": "loved", "lemma": "love", "pos": "Verb" }] }',
@@ -524,7 +530,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/nlp/embed',
         summary: 'Sentence embeddings for semantic search.',
-        params: [{ name: 'texts', note: 'array of strings' }],
+        params: [{ name: 'text | texts', note: 'one string or an array of strings' }],
         response: '{ "embeddings": [[0.01, …]], "dimension": 512, "language": "en" }',
         curl:
           'curl {{BASE}}/v1/nlp/embed -H \'Content-Type: application/json\' -d \'{"texts": ["hello world"]}\'',
@@ -553,8 +559,8 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/sound/classify',
         summary: 'Sound-event classification over sliding windows (~300 classes).',
         params: [
-          { name: 'window', note: 'window length in seconds, default 1.5' },
-          { name: 'top_k', note: 'default 5' },
+          { name: 'window', note: 'window length in seconds, default 1.5, clamped to 0.5–15' },
+          { name: 'top_k', note: 'default 5, clamped to 1–20' },
         ],
         response:
           '{ "duration_s": 4.0,\n  "windows": [{ "start_s": 0.0, "end_s": 1.5, "classifications": [{ "label": "dog_bark", "confidence": 0.8 }] }],\n  "top": [{ "label": "dog_bark", "confidence": 0.8 }] }',

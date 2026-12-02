@@ -71,7 +71,7 @@ def register(mcp: FastMCP) -> None:
             image: A local file path, an http(s) URL, or base64-encoded image data.
             symbologies: Comma-separated filter, e.g. "qr,ean13,code128". Also
                 supports aztec, code39, code93, ean8, pdf417, datamatrix, upce,
-                itf14, codabar, microqr. Unknown names are ignored.
+                itf14, codabar, microqr. An unknown name is rejected (400).
         """
         phone = get_connection()
         await phone.require(ROUTES["read_barcodes"])

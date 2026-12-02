@@ -36,10 +36,10 @@ from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from loguru import logger
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from starlette.background import BackgroundTask
 
 SIDECAR_URL = os.environ.get("SIDECAR_URL", "http://127.0.0.1:8080")
@@ -74,13 +74,32 @@ def _params(**kwargs: Any) -> dict:
     return {key: value for key, value in kwargs.items() if value is not None}
 
 
+class PhoneError(Exception):
+    """The phone answered an error; relayed to the caller unchanged."""
+
+    def __init__(self, response: httpx.Response) -> None:
+        self.status_code = response.status_code
+        self.body = response.content
+        self.media_type = response.headers.get("content-type", "application/json")
+
+
+@app.exception_handler(PhoneError)
+async def _relay_phone_error(_: Request, exc: PhoneError) -> Response:
+    # The phone's own OpenAI-shaped `{"error": {...}}` body and status, as-is.
+    return Response(content=exc.body, status_code=exc.status_code, media_type=exc.media_type)
+
+
 def _fail(response: httpx.Response) -> None:
+    """Log the phone's error, then relay its status and body unchanged.
+
+    The response body must already be read (call `aread()` on streams first).
+    """
     try:
         detail = response.json()["error"]["message"]
     except Exception:  # noqa: BLE001 — non-JSON error body
         detail = response.text
     logger.warning(f"phone answered {response.status_code} for {response.request.url.path}: {detail}")
-    raise HTTPException(status_code=response.status_code, detail=detail)
+    raise PhoneError(response)
 
 
 async def _get(path: str, params: dict | None = None) -> Any:
@@ -123,7 +142,7 @@ async def _file_b64(file: UploadFile) -> str:
     return base64.b64encode(await file.read()).decode()
 
 
-async def _passthrough(path: str, params: dict | None = None) -> StreamingResponse:
+async def _passthrough(path: str, params: Any = None) -> StreamingResponse:
     """Relay a chunked broadcast body straight through, preserving its type.
 
     Same machinery as the chat SSE route: no `Content-Length`, so the response
@@ -136,6 +155,7 @@ async def _passthrough(path: str, params: dict | None = None) -> StreamingRespon
     upstream = await phone.send(request, stream=True)
     if upstream.is_error:
         await upstream.aread()
+        await upstream.aclose()
         _fail(upstream)
     return StreamingResponse(
         upstream.aiter_raw(),
@@ -148,11 +168,19 @@ async def _passthrough(path: str, params: dict | None = None) -> StreamingRespon
 
 
 class ChatMessage(BaseModel):
-    role: Literal["system", "user", "assistant"]
+    model_config = ConfigDict(extra="allow")
+
+    role: Literal["system", "developer", "user", "assistant"]  # developer = system
     content: Any  # string or OpenAI text-parts
 
 
 class ChatRequest(BaseModel):
+    """OpenAI chat body. Fields not declared here (`max_completion_tokens`,
+    `stream_options`, `stop`, `n`, `tools`, `tool_choice`, `functions`, …) are
+    forwarded unchanged, so the phone applies or rejects them itself."""
+
+    model_config = ConfigDict(extra="allow")
+
     messages: list[ChatMessage]
     temperature: float | None = None
     max_tokens: int | None = None
@@ -201,7 +229,8 @@ class NlpAnalyzeRequest(BaseModel):
 
 
 class NlpEmbedRequest(BaseModel):
-    texts: list[str]
+    text: str | None = None  # one text, or…
+    texts: list[str] | None = None  # …several
 
 
 class NlpSimilarityRequest(BaseModel):
@@ -258,13 +287,20 @@ async def chat_completions(body: ChatRequest) -> Any:
         request = phone.build_request("POST", "/v1/chat/completions", json=payload)
         upstream = await phone.send(request, stream=True)
         if upstream.is_error:
+            # An error before the first token arrives as a real status + JSON body.
             await upstream.aread()
+            await upstream.aclose()
             _fail(upstream)
-        return StreamingResponse(
-            upstream.aiter_raw(),
-            media_type="text/event-stream",
-            background=BackgroundTask(upstream.aclose),
-        )
+        async def relay():
+            # Close the phone's stream on every path: done, client gone, or a
+            # read error mid-stream (where the background task never runs).
+            try:
+                async for chunk in upstream.aiter_raw():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+
+        return StreamingResponse(relay(), media_type="text/event-stream")
     return await _post_json("/v1/chat/completions", payload)
 
 
@@ -531,9 +567,10 @@ async def face_transform(
 
 
 @app.get("/v1/face/broadcast", tags=["Face effects"])
-async def face_broadcast(preset: str | None = None) -> StreamingResponse:
-    """MJPEG of the phone's own transformed camera. Renders in a bare <img src>."""
-    return await _passthrough("/v1/face/broadcast", _params(preset=preset))
+async def face_broadcast(request: Request, preset: str | None = None) -> StreamingResponse:
+    """MJPEG of the phone's own transformed camera. Renders in a bare <img src>.
+    Every query parameter is forwarded, so per-field overrides work too."""
+    return await _passthrough("/v1/face/broadcast", request.query_params.multi_items())
 
 
 # ----------------------------------------------------------- voice effects
@@ -595,9 +632,10 @@ async def voice_respeak(body: VoiceRespeakRequest) -> Any:
 
 
 @app.get("/v1/voice/broadcast", tags=["Voice effects"])
-async def voice_broadcast(preset: str | None = None) -> StreamingResponse:
-    """Streaming WAV of the phone's own transformed microphone."""
-    return await _passthrough("/v1/voice/broadcast", _params(preset=preset))
+async def voice_broadcast(request: Request, preset: str | None = None) -> StreamingResponse:
+    """Streaming WAV of the phone's own transformed microphone. Every query
+    parameter is forwarded, so per-field overrides work too."""
+    return await _passthrough("/v1/voice/broadcast", request.query_params.multi_items())
 
 
 # ------------------------------------------------------------------- audio
