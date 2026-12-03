@@ -487,7 +487,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'GET',
         path: '/v1/translation/languages',
         summary: 'Supported languages; add ?source=en&target=de to check one pair.',
-        params: [{ name: 'source, target', note: 'optional pair check → pair_status: installed | supported | unsupported' }],
+        params: [{ name: 'source, target', note: 'optional pair check → pair_status: installed | supported | unsupported (target alone: never installed)' }],
         response: '{ "languages": ["en", "de", …], "pair_status": "installed" }',
         curl: "curl '{{BASE}}/v1/translation/languages?source=en&target=de'",
         python: 'phone.translation_languages(source="en", target="de")',
@@ -498,7 +498,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Translate one text or a batch.',
         params: [
           { name: 'text | texts', note: 'single string or array' },
-          { name: 'source', note: 'optional — auto-detected when omitted' },
+          { name: 'source', note: 'optional — auto-detected per text when omitted; if all texts share one language, a pair not downloaded is 503 at once' },
           { name: 'target', note: 'required' },
         ],
         response: '{ "translations": [{ "text": "Guten Morgen" }] }',

@@ -24,7 +24,10 @@ curl 'http://PHONE:8080/v1/translation/languages?source=en&target=de'
 ```
 
 `pair_status` is `installed` (ready), `supported` (needs download on the
-phone) or `unsupported`. Without `target` the field is omitted.
+phone) or `unsupported`. Without `target` the field is omitted. Without
+`source` there is no pair to check: `pair_status` then only says whether the
+target language is known (`supported`) or not (`unsupported`), never
+`installed`. Pass both for a real pair check.
 
 **Python:** `phone.translation_languages(source="en", target="de")`
 
@@ -36,7 +39,7 @@ Translates one text or a batch in a single request.
 |---|---|---|
 | `text` | string | One text — or use `texts` |
 | `texts` | array of strings | Batch of up to 100 |
-| `source` | string | Source language. Omit to auto-detect per text |
+| `source` | string | Source language. Omit to auto-detect (see below) |
 | `target` | string, **required** | Target language |
 
 ```bash
@@ -62,14 +65,27 @@ Errors:
 
 | Status / `code` | Meaning |
 |---|---|
-| `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, or an unsupported `source`→`target` pair |
+| `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, or an unsupported `source`→`target` pair (given or detected) |
 | `503 capability_unavailable` | Pair supported but not downloaded — download it in the app (Settings → Translation) |
 | `503 capability_unavailable` | Translation not supported on this device |
 | `503 capability_unavailable` | "Translation timed out" — no answer within 110 s |
 
-The pair check above runs only when `source` is given. Without `source` it is
-skipped, so a pair that is not downloaded is not caught up front: the request
-waits and ends in `503` "Translation timed out" after up to 110 s. Pass
-`source` (or check `GET /v1/translation/languages`) for a fast, specific error.
+The pair is checked before anything is translated, so a pair that is not
+downloaded answers `503` at once instead of waiting. Without `source`, the
+phone detects the language of each text (the first 32 texts, the first 1,000
+characters of each). When they all clearly agree on one language, it checks
+that pair:
+
+- Installed: the texts are translated, each one's language detected as before.
+- Not downloaded: `503`, naming the pair (e.g. `da→de`) and where to download
+  it; the message also gives the detected language.
+- Unsupported: `400`, naming the pair.
+
+If any text's language can't be detected with confidence (very short text,
+numbers), the texts are in different languages, or they are already in the
+target language, the pair is not checked up front: the phone works it out
+while translating, and a pair that is not downloaded then ends in `503`
+"Translation timed out" after up to 110 s. Pass `source` for a fast, specific
+error in every case.
 
 **Python:** `phone.translate("Good morning", target="de")` → `"Guten Morgen"`
