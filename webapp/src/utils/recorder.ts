@@ -21,20 +21,30 @@ export class MicRecorder {
   private stream: MediaStream | null = null;
   private chunks: Float32Array[] = [];
   private cleanup: (() => void) | null = null;
+  // Set by discard(); a start() still waiting on the permission prompt sees
+  // it when getUserMedia resolves and releases the mic instead of recording.
+  private discarded = false;
 
   get isRecording(): boolean {
     return this.context !== null;
   }
 
+  /** Rejects with an AbortError when the recorder was discarded mid-start. */
   async start(): Promise<void> {
     if (this.context) return;
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (this.discarded) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new DOMException('Recording was cancelled.', 'AbortError');
+    }
+    this.stream = stream;
     this.context = new AudioContext();
     this.chunks = [];
     const source = this.context.createMediaStreamSource(this.stream);
 
     try {
       await this.context.audioWorklet.addModule(workletUrl());
+      if (this.discarded) throw new DOMException('Recording was cancelled.', 'AbortError');
       const worklet = new AudioWorkletNode(this.context, 'recorder-processor');
       worklet.port.onmessage = (event: MessageEvent<Float32Array>) => {
         this.chunks.push(event.data);
@@ -46,6 +56,7 @@ export class MicRecorder {
         worklet.disconnect();
       };
     } catch {
+      if (this.discarded) throw new DOMException('Recording was cancelled.', 'AbortError');
       // Older engines: ScriptProcessor fallback.
       const processor = this.context.createScriptProcessor(4096, 1, 1);
       processor.onaudioprocess = (event) => {
@@ -67,6 +78,7 @@ export class MicRecorder {
    * this, an abandoned recorder keeps the mic live and grows ~11.5 MB/min.
    */
   discard(): void {
+    this.discarded = true;
     this.cleanup?.();
     this.cleanup = null;
     this.stream?.getTracks().forEach((track) => track.stop());

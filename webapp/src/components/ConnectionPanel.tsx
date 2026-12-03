@@ -10,7 +10,7 @@ const STATUS_STYLE: Record<string, { dot: string; text: string; label: string }>
 };
 
 export function ConnectionPanel() {
-  const { baseUrl, token, status, health, error, recentUrls, setBaseUrl, setToken, connect } =
+  const { baseUrl, token, status, health, error, errorKind, recentUrls, setBaseUrl, setToken, connect } =
     useConnection();
   const [showToken, setShowToken] = useState(false);
   // The token is a secret: masked by default, revealed only on request.
@@ -34,7 +34,11 @@ export function ConnectionPanel() {
         </span>
         <button
           type="button"
-          onClick={() => setShowToken((value) => !value)}
+          onClick={() => {
+            // Hiding the field also re-masks it, so it never reopens revealed.
+            if (showToken) setRevealToken(false);
+            setShowToken((value) => !value);
+          }}
           aria-expanded={showToken}
           className="text-xs text-ink-3 hover:text-cyan-a"
         >
@@ -90,7 +94,10 @@ export function ConnectionPanel() {
 
       {status === 'offline' && error && (
         <p className="text-xs text-coral">
-          {error} — is the Sidecar ML app open with the server running?
+          {error}
+          {errorKind === 'network' && ' — is the Sidecar ML app open with the server running?'}
+          {errorKind === 'unauthorized' &&
+            " — auth is on: click “token” and paste the bearer token from the phone's Settings tab."}
         </p>
       )}
     </form>

@@ -32,6 +32,45 @@ describe('CapabilityGate', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  describe('visibility', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    function stubObserverReporting(entry: Partial<IntersectionObserverEntry>) {
+      class Reporting {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ target, isIntersecting: false, ...entry } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+        disconnect() {}
+        unobserve() {}
+        takeRecords() {
+          return [];
+        }
+      }
+      vi.stubGlobal('IntersectionObserver', Reporting);
+    }
+
+    it('keeps a live session running when it is only scrolled out of view', () => {
+      // Scrolling up to the sliders used to stop the stream.
+      stubObserverReporting({ boundingClientRect: { width: 640, height: 480 } as DOMRectReadOnly });
+      const onClose = vi.fn();
+      render(<LiveThing onClose={onClose} />);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('ends a live session when its panel is hidden (no box)', () => {
+      stubObserverReporting({ boundingClientRect: { width: 0, height: 0 } as DOMRectReadOnly });
+      const onClose = vi.fn();
+      render(<LiveThing onClose={onClose} />);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('broadcast views', () => {
     afterEach(() => {
       vi.unstubAllGlobals();
@@ -57,8 +96,8 @@ describe('CapabilityGate', () => {
     }
 
     const cases: [string, (onClose: () => void) => ReactNode, string][] = [
-      ['voice', (onClose) => <VoiceBroadcastView onClose={onClose} />, 'voice-broadcast'],
-      ['face', (onClose) => <FaceBroadcastView onClose={onClose} />, 'face-broadcast'],
+      ['voice', (onClose) => <VoiceBroadcastView onError={() => {}} onClose={onClose} />, 'voice-broadcast'],
+      ['face', (onClose) => <FaceBroadcastView onError={() => {}} onClose={onClose} />, 'face-broadcast'],
     ];
 
     it.each(cases)(

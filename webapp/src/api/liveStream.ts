@@ -19,13 +19,26 @@ import type { VoiceParameters } from './types';
  * server scopes that fallback to exactly these four paths.
  */
 
-/** Absolute http(s) URL for a streaming route, carrying the token as a query. */
+/**
+ * Absolute http(s) URL for a streaming route, carrying the token as a query.
+ * Null while the address isn't a usable http(s) URL ("http://", "ftp://x"):
+ * the views call this during render, where a throw blanked the whole app.
+ */
 export function streamUrl(
   config: ApiConfig,
   path: string,
   params: Record<string, string | number | undefined> = {},
-): string {
-  const url = new URL(joinUrl(config.baseUrl, path));
+): string | null {
+  let url: URL;
+  try {
+    // The address alone must parse: "http://" + path would otherwise be read
+    // leniently as a host named after the path's first segment.
+    const base = new URL(config.baseUrl);
+    if ((base.protocol !== 'http:' && base.protocol !== 'https:') || !base.hostname) return null;
+    url = new URL(joinUrl(config.baseUrl, path));
+  } catch {
+    return null;
+  }
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
@@ -33,12 +46,18 @@ export function streamUrl(
   return url.toString();
 }
 
-/** Same, as a ws(s) URL for the WebSocket ingest routes. */
-export function liveSocketUrl(config: ApiConfig, path: string): string {
-  const url = new URL(streamUrl(config, path));
+/** Same, as a ws(s) URL for the WebSocket ingest routes; null when invalid. */
+export function liveSocketUrl(config: ApiConfig, path: string): string | null {
+  const http = streamUrl(config, path);
+  if (http === null) return null;
+  const url = new URL(http);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.toString();
 }
+
+/** Shown when a live view starts against an address that can't be a URL. */
+export const INVALID_ADDRESS_MESSAGE =
+  'The phone address isn’t valid. Enter it as shown on the phone (http://192.168.1.x:8080) and connect.';
 
 /**
  * The `parameters` control frame for `/v1/voice/stream`.

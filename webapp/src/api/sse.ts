@@ -3,17 +3,22 @@ import { ApiError, joinUrl } from './client';
 import type { ChatChunk, ChatMessage } from './types';
 import { log } from '../utils/log';
 
+/** Thrown when the stream ends without `[DONE]`: the answer is incomplete. */
+export const STREAM_CUT_OFF = 'stream_cut_off';
+
 /**
  * Streams a chat completion over SSE. EventSource can't POST, so this parses
  * `data:` frames from a fetch ReadableStream — frames may arrive split across
- * network chunks.
+ * network chunks. Resolves with the last `finish_reason` seen ("length" means
+ * the answer hit max_tokens). The phone always ends a stream with `[DONE]`,
+ * so a stream that just stops was cut off and rejects with STREAM_CUT_OFF.
  */
 export async function streamChat(
   config: ApiConfig,
   body: { messages: ChatMessage[]; max_tokens?: number },
   onDelta: (text: string) => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<{ finishReason?: string }> {
   const url = joinUrl(config.baseUrl, '/v1/chat/completions');
   log.info(`→ POST ${url} (SSE stream)`);
   let response: Response;
@@ -46,10 +51,11 @@ export async function streamChat(
     throw new ApiError(response.status, code, message);
   }
 
+  let finishReason: string | undefined;
   for await (const data of parseSSEStream(response.body)) {
     if (data === '[DONE]') {
       log.info('← SSE stream complete');
-      return;
+      return { finishReason };
     }
     let parsed: unknown;
     try {
@@ -63,9 +69,13 @@ export async function streamChat(
       throw new ApiError(500, asError.error.code ?? 'stream_error', asError.error.message ?? 'stream error');
     }
     const chunk = parsed as ChatChunk;
-    const delta = chunk.choices?.[0]?.delta?.content;
+    const choice = chunk.choices?.[0];
+    if (choice?.finish_reason) finishReason = choice.finish_reason;
+    const delta = choice?.delta?.content;
     if (delta) onDelta(delta);
   }
+  log.warn('← SSE stream ended without [DONE]');
+  throw new ApiError(0, STREAM_CUT_OFF, 'The answer was cut off: the connection to the phone ended before it finished.');
 }
 
 /**

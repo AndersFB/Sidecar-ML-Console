@@ -19,13 +19,13 @@ describe('streaming URLs', () => {
   });
 
   it('carries the token as ?token= — a browser cannot set a header here', () => {
-    const url = new URL(streamUrl(AUTHED, '/v1/face/broadcast', { preset: 'cartoon' }));
+    const url = new URL(streamUrl(AUTHED, '/v1/face/broadcast', { preset: 'cartoon' })!);
     expect(url.searchParams.get('preset')).toBe('cartoon');
     expect(url.searchParams.get('token')).toBe('sekrit');
   });
 
   it('drops undefined query values rather than sending "undefined"', () => {
-    const url = new URL(streamUrl(CONFIG, '/v1/voice/broadcast', { preset: undefined }));
+    const url = new URL(streamUrl(CONFIG, '/v1/voice/broadcast', { preset: undefined })!);
     expect(url.searchParams.has('preset')).toBe(false);
   });
 
@@ -37,6 +37,14 @@ describe('streaming URLs', () => {
       'wss://phone.test/v1/face/stream',
     );
   });
+
+  it.each(['http://', 'ftp://x', 'not a url', ''])(
+    'returns null instead of throwing for the address %j',
+    (baseUrl) => {
+      expect(streamUrl({ baseUrl }, '/v1/face/broadcast')).toBeNull();
+      expect(liveSocketUrl({ baseUrl }, '/v1/face/stream')).toBeNull();
+    },
+  );
 });
 
 describe('PCM16 framing', () => {

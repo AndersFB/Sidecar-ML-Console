@@ -52,3 +52,13 @@ export async function idbSet(key: string, value: unknown): Promise<void> {
     // quota exceeded or storage unavailable — state still works in memory
   }
 }
+
+/** Empties the console's store (the "Reset saved data" recovery path). */
+export async function idbClear(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    await withStore('readwrite', (store) => store.clear());
+  } catch {
+    // nothing stored or storage unavailable
+  }
+}

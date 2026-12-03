@@ -14,6 +14,10 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
   const recorderRef = useRef<MicRecorder | null>(null);
   const autoStopRef = useRef<number | null>(null);
   const [recording, setRecording] = useState(false);
+  // True while the permission prompt is up: a second click must not start a
+  // second recorder and orphan the first (with its mic) behind it.
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
 
@@ -53,15 +57,32 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
   finishRef.current = finishRecording;
 
   // A greyed-out panel disables "Stop recording", so stop here instead: the
-  // mic is released and the clip so far is kept, as with a manual stop.
-  useCloseWhenUnavailable(() => void finishRef.current(false));
+  // mic is released and the clip so far is kept, as with a manual stop. A
+  // recording still waiting on the permission prompt is abandoned instead.
+  useCloseWhenUnavailable(() => {
+    if (startingRef.current) {
+      recorderRef.current?.discard();
+      recorderRef.current = null;
+      return;
+    }
+    void finishRef.current(false);
+  });
 
   const toggleRecording = async () => {
+    if (startingRef.current) return;
     setMicError(null);
     try {
       if (!recording) {
-        recorderRef.current = new MicRecorder();
-        await recorderRef.current.start();
+        const recorder = new MicRecorder();
+        recorderRef.current = recorder;
+        startingRef.current = true;
+        setStarting(true);
+        try {
+          await recorder.start();
+        } finally {
+          startingRef.current = false;
+          setStarting(false);
+        }
         setRecording(true);
         autoStopRef.current = window.setTimeout(() => {
           autoStopRef.current = null;
@@ -71,6 +92,9 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
         await finishRecording(false);
       }
     } catch (error) {
+      // Discarded during the prompt (unmount or a greyed-out panel): the mic
+      // is already released, and there is nothing to report.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       recorderRef.current?.discard();
       setRecording(false);
       setMicError(
@@ -87,7 +111,11 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
         <Button variant="ghost" onClick={() => inputRef.current?.click()}>
           Choose audio file
         </Button>
-        <Button variant={recording ? 'danger' : 'ghost'} onClick={() => void toggleRecording()}>
+        <Button
+          variant={recording ? 'danger' : 'ghost'}
+          disabled={starting}
+          onClick={() => void toggleRecording()}
+        >
           {recording ? '■ Stop recording' : '● Record microphone'}
         </Button>
         {fileName && <span className="text-xs text-ink-3">{fileName}</span>}
