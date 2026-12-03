@@ -67,7 +67,7 @@ Sentence embeddings for semantic search.
 | Body field | Type | Notes |
 |---|---|---|
 | `text` | string | One text — or use `texts` |
-| `texts` | array of strings | Batch |
+| `texts` | array of strings | Batch, at most 256 texts per request |
 
 ```bash
 curl http://PHONE:8080/v1/nlp/embed -H 'Content-Type: application/json' \
@@ -83,7 +83,10 @@ from all texts joined (falling back to English), so batch texts of the same
 language. Embeddings from the same model/language are mutually comparable.
 
 Errors: `501 not_implemented` when the device has no sentence-embedding model
-for the detected language; `400` when a text cannot be embedded.
+for the detected language; `400` when a text cannot be embedded, or when
+`texts` has more than 256 items (checked before any work; the message names
+the limit, e.g. `'texts' has 300 items; the limit is 256.`). Split a larger
+batch into several requests.
 
 **Python:** `phone.embed_text("hello world", "hi earth")`
 
