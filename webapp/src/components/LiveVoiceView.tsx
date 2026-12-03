@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LiveSocket, liveSocketUrl, streamUrl } from '../api/liveStream';
+import { LiveSocket, liveSocketUrl, streamUrl, voiceParametersMessage } from '../api/liveStream';
 import type { VoiceParameters } from '../api/types';
 import { useConnection } from '../state/ConnectionContext';
 import { floatToPcm16, pcm16ToFloat, PcmPlayer } from '../utils/pcm';
@@ -92,7 +92,7 @@ export function LiveVoiceView({
           // parameter. Without this the phone assumes 44100 and every voice
           // comes back at the wrong pitch.
           socketRef.current?.send({ type: 'format', sample_rate: sampleRate });
-          socketRef.current?.send({ type: 'parameters', parameters });
+          socketRef.current?.send(voiceParametersMessage(parameters));
           readyRef.current = true;
           setReady(true);
         },
@@ -124,7 +124,7 @@ export function LiveVoiceView({
 
   // Retune in place. This is the whole point of a socket over a POST.
   useEffect(() => {
-    if (ready) socketRef.current?.send({ type: 'parameters', parameters });
+    if (ready) socketRef.current?.send(voiceParametersMessage(parameters));
   }, [parameters, ready]);
 
   return (
