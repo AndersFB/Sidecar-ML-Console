@@ -52,7 +52,8 @@ def register(mcp: FastMCP) -> None:
         are not useful as text. Pass save_path to write them all to disk as JSON.
 
         Args:
-            texts: One or more strings to embed.
+            texts: One or more strings to embed, at most 256 per call (the phone
+                answers 400 above that; split a larger batch).
             save_path: Optional path to write the full embeddings as JSON.
         """
         if not texts:

@@ -109,8 +109,9 @@ Settings and dashboard show the no-token warning.
   `/v1/vision/subject-mask`, `/v1/vision/document` with `correct=true`), so a
   48 MP phone photo (8064×6048) still fits; a request whose
   response hasn't started within 120 s, including the upload, gets
-  `504 timeout`. Streams (chat SSE, the broadcasts, WebSockets) start at
-  once and are not cut off.
+  `504 timeout`. `POST /v1/nlp/embed` takes at most 256 texts per request
+  (`400 bad_request` above that). Streams (chat SSE, the broadcasts,
+  WebSockets) start at once and are not cut off.
 
 ### Receiving data
 
