@@ -49,6 +49,8 @@ export function LiveFaceView({
   const [live, setLive] = useState(false);
   const [fps, setFps] = useState(0);
   const [mirror, setMirror] = useState(true);
+  // The phone's latest non-fatal error frame (e.g. a rejected parameter).
+  const [notice, setNotice] = useState<string | null>(null);
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -72,6 +74,8 @@ export function LiveFaceView({
     }
     let errored = false;
     let disposed = false;
+    let lastServerError: string | null = null;
+    setNotice(null);
     const socket = new LiveSocket(socketUrl, {
       onReady: () => {
         socket.send({ type: 'parameters', parameters });
@@ -79,6 +83,8 @@ export function LiveFaceView({
       },
       onMedia: (data) => {
         pendingRef.current = 0;
+        lastServerError = null;
+        setNotice(null);
         const url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
         // Each frame pins its blob until revoked; release the one it replaces.
         if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
@@ -90,11 +96,23 @@ export function LiveFaceView({
         pendingRef.current = 0;
         onErrorRef.current(message);
       },
+      // Not fatal: the phone keeps the stream open after reporting a bad
+      // control frame, so show it and keep running. If the phone does end the
+      // session, the close below reports this message as the reason.
+      onServerError: (message) => {
+        lastServerError = message;
+        // A rejected frame is answered with this instead of media: free the
+        // slot, or the capture loop waits for a reply that never comes.
+        pendingRef.current = 0;
+        setNotice(message);
+      },
       onClose: () => {
         setLive(false);
-        // Closed by the phone or the network, with no error to show: without
-        // this the view sat on "Connecting…" forever with the camera still on.
-        if (!errored && !disposed) onErrorRef.current('Connection to the phone was lost.');
+        // Closed by the phone or the network: without this the view sat on
+        // "Connecting…" forever with the camera still on.
+        if (!errored && !disposed) {
+          onErrorRef.current(lastServerError ?? 'Connection to the phone was lost.');
+        }
       },
     });
     socketRef.current = socket;
@@ -203,6 +221,11 @@ export function LiveFaceView({
           {live ? `● live${fps > 0 ? ` · ${fps.toFixed(1)} fps` : ''}` : 'Connecting to the phone…'}
         </span>
       </div>
+      {notice && (
+        <p role="status" data-testid="live-face-notice" className="text-xs text-amber-a">
+          {notice}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         {devices.length > 1 && (
           <select

@@ -10,6 +10,8 @@ export function TranslatePanel() {
   const { config, connectedConfig, status } = useConnection();
   const [text, setText] = usePersistentState('sidecar.translate.text', '');
   const [languages, setLanguages] = useState<string[]>([]);
+  // '' is Auto-detect: the request then carries no `source` and the phone
+  // detects the language itself.
   const [source, setSource] = usePersistentState('sidecar.translate.source', 'en');
   const [target, setTarget] = usePersistentState('sidecar.translate.target', 'de');
   const [result, setResult] = useStoredState<string | null>('sidecar.translate.result', null);
@@ -31,6 +33,27 @@ export function TranslatePanel() {
       cancelled = true;
     };
   }, [connectedConfig, status]);
+
+  // A saved language this phone doesn't offer would leave the select showing
+  // its first option while the request (and the card title) used the stale
+  // value — swap it for a default the list does have.
+  useEffect(() => {
+    if (languages.length === 0) return;
+    const sourceStale = source !== '' && !languages.includes(source);
+    const targetStale = !languages.includes(target);
+    if (!sourceStale && !targetStale) return;
+    // A stale source becomes Auto-detect; a stale target the first offered
+    // language that differs from the source, so Translate isn't disabled.
+    const nextSource = sourceStale ? '' : source;
+    const nextTarget = targetStale
+      ? (languages.find((language) => language !== nextSource) ?? languages[0])
+      : target;
+    changePair(() => {
+      if (sourceStale) setSource(nextSource);
+      if (targetStale) setTarget(nextTarget);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [languages, source, target]);
 
   const clear = () => {
     invalidate();
@@ -58,7 +81,12 @@ export function TranslatePanel() {
     setResult(null);
   };
 
-  const options = languages.length > 0 ? languages : ['en', 'de', 'fr', 'es', 'da'];
+  // Before the phone's list arrives, keep the saved choices selectable too.
+  const options =
+    languages.length > 0
+      ? languages
+      : [...new Set(['en', 'de', 'fr', 'es', 'da', target, ...(source ? [source] : [])])];
+  const samePair = source !== '' && source === target;
 
   return (
     <div className="flex flex-col gap-3">
@@ -77,6 +105,7 @@ export function TranslatePanel() {
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"
           aria-label="Source language"
         >
+          <option value="">Auto-detect</option>
           {options.map((language) => (
             <option key={language} value={language}>{language}</option>
           ))}
@@ -92,7 +121,7 @@ export function TranslatePanel() {
             <option key={language} value={language}>{language}</option>
           ))}
         </select>
-        <Button onClick={() => void run()} disabled={busy || !text.trim()}>Translate</Button>
+        <Button onClick={() => void run()} disabled={busy || !text.trim() || samePair}>Translate</Button>
         <Button
           variant="ghost"
           onClick={clear}
@@ -102,6 +131,9 @@ export function TranslatePanel() {
         </Button>
         {busy && <Spinner />}
       </div>
+      {samePair && (
+        <p className="text-xs text-ink-3">Pick two different languages to translate.</p>
+      )}
       <p className="text-xs text-ink-3">
         Language pairs must be downloaded on the iPhone first (Sidecar ML app → Settings →
         Translation).
@@ -110,7 +142,7 @@ export function TranslatePanel() {
 
       {result !== null && (
         <Card title={`Translation (${target})`} actions={<CopyButton text={result} />}>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed">{result}</p>
+          <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed">{result}</p>
         </Card>
       )}
     </div>

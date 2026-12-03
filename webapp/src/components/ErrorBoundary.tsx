@@ -2,6 +2,9 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { idbClear } from '../utils/idb';
 import { log } from '../utils/log';
 
+/** How long Reset waits for IndexedDB before reloading anyway. */
+export const IDB_CLEAR_TIMEOUT_MS = 2000;
+
 /**
  * Clears what the console saved — the `sidecar.*` localStorage keys and its
  * IndexedDB store — so a corrupt saved value can't crash it again on reload.
@@ -17,7 +20,12 @@ export async function resetSavedData(): Promise<void> {
   } catch {
     // storage unavailable — nothing to clear there
   }
-  await idbClear();
+  // indexedDB.open can hang (another tab blocking it, a wedged browser
+  // profile); Reset must still reload, so the clear gets a deadline.
+  await Promise.race([
+    idbClear(),
+    new Promise<void>((resolve) => setTimeout(resolve, IDB_CLEAR_TIMEOUT_MS)),
+  ]);
 }
 
 /** Last line of defence: a render error shows this instead of a blank page. */

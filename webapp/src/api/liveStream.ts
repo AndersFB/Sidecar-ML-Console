@@ -90,11 +90,19 @@ export interface LiveSocketHandlers {
   /** The slot was claimed; the stream is open for media. */
   onReady?: (session: string | undefined) => void;
   /**
-   * A server-side problem. Admission failures (another client already holds
-   * the modality's single slot) and the 30 s idle reap both arrive this way —
-   * a socket has no status code once it is open, so errors travel as messages.
+   * The socket itself failed (handshake / upgrade refused, network gone).
+   * Fatal: a close follows.
    */
   onError?: (message: string) => void;
+  /**
+   * An `{"type":"error"}` frame. A socket has no status code once it is open,
+   * so the phone reports problems as messages — and most are not fatal: a
+   * malformed control frame, an unknown preset or a wrongly typed value is
+   * answered with one and the connection stays open. When the phone does end
+   * the session (slot already taken, 30 s idle reap) a close follows the
+   * frame, so only `onClose` means the stream is over.
+   */
+  onServerError?: (message: string) => void;
   onMedia?: (data: ArrayBuffer) => void;
   onClose?: () => void;
 }
@@ -153,7 +161,7 @@ export class LiveSocket {
       this.handlers.onReady?.(status.session);
     } else if (status.type === 'error') {
       log.warn(`live stream error: ${status.message ?? 'unknown'}`);
-      this.handlers.onError?.(status.message ?? 'The phone reported a stream error.');
+      this.handlers.onServerError?.(status.message ?? 'The phone reported a stream error.');
     }
   }
 

@@ -128,6 +128,74 @@ describe('live views when the socket closes unexpectedly', () => {
     expect(onError).toHaveBeenCalledWith('Busy elsewhere');
   });
 
+  it('face: an error frame is shown in the view and the stream keeps running', async () => {
+    // A rejected control frame (unknown preset, wrong type) leaves the
+    // connection open; only a close ends the view.
+    framesWithBytes();
+    const onError = vi.fn();
+    await renderConnected(<LiveFaceView parameters={parameters} onError={onError} onClose={() => {}} />);
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+    const socket = latestSocket();
+    act(() => {
+      socket.ready();
+      socket.onmessage?.({ data: JSON.stringify({ type: 'error', message: 'Unknown preset' }) } as MessageEvent);
+    });
+    expect(screen.getByTestId('live-face-notice')).toHaveTextContent('Unknown preset');
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.getByTestId('live-face-status')).toHaveTextContent('live');
+    expect(socket.readyState).toBe(1);
+  });
+
+  it('face: an error frame answering a frame frees the loop, and later media clears the notice', async () => {
+    // The phone answers a frame it rejects with an error frame instead of
+    // media; the loop waited for media forever.
+    framesWithBytes();
+    await renderConnected(<LiveFaceView parameters={parameters} onError={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+    const socket = latestSocket();
+    act(() => socket.ready());
+    await waitFor(() => expect(socket.mediaFrames).toBe(1));
+    // Give the loop time to (not) send again while the frame is outstanding.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(socket.mediaFrames).toBe(1);
+
+    act(() => {
+      socket.onmessage?.({ data: JSON.stringify({ type: 'error', message: 'Bad frame' }) } as MessageEvent);
+    });
+    expect(screen.getByTestId('live-face-notice')).toHaveTextContent('Bad frame');
+    await waitFor(() => expect(socket.mediaFrames).toBeGreaterThan(1));
+
+    act(() => socket.onmessage?.({ data: new ArrayBuffer(4) } as MessageEvent));
+    expect(screen.queryByTestId('live-face-notice')).not.toBeInTheDocument();
+  });
+
+  it('voice: an error frame is shown in the view and the stream keeps running', async () => {
+    const onError = vi.fn();
+    await renderConnected(<LiveVoiceView parameters={parameters} onError={onError} onClose={() => {}} />);
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+    const socket = latestSocket();
+    act(() => {
+      socket.ready();
+      socket.onmessage?.({ data: JSON.stringify({ type: 'error', message: 'Bad value' }) } as MessageEvent);
+    });
+    expect(screen.getByTestId('live-voice-notice')).toHaveTextContent('Bad value');
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.getByTestId('live-voice-status')).toHaveTextContent('live');
+    expect(micStop).not.toHaveBeenCalled();
+
+    // The phone ending the session after an error frame reports that error.
+    act(() => socket.drop());
+    expect(onError).toHaveBeenCalledWith('Bad value');
+  });
+
+  it('face: a socket failure (handshake refused) still stops the view', async () => {
+    const onError = vi.fn();
+    await renderConnected(<LiveFaceView parameters={parameters} onError={onError} onClose={() => {}} />);
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+    act(() => latestSocket().onerror?.());
+    expect(onError).toHaveBeenCalledWith('Could not reach the phone’s live stream.');
+  });
+
   it('voice: reports the lost connection so the view stops and frees the mic', async () => {
     const onError = vi.fn();
     await renderConnected(<LiveVoiceView parameters={parameters} onError={onError} onClose={() => {}} />);

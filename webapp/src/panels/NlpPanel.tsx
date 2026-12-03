@@ -14,7 +14,14 @@ const ENTITY_COLORS: Record<string, string> = {
 
 export function HighlightedText({ text, result }: { text: string; result: NlpAnalyzeResponse }) {
   const entities = [...(result.entities ?? [])].sort((a, b) => a.start - b.start);
-  if (entities.length === 0) return <p className="text-sm">{text}</p>;
+  if (entities.length === 0) {
+    return (
+      <>
+        <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed">{text}</p>
+        <p className="mt-2 text-xs text-ink-3">No entities found.</p>
+      </>
+    );
+  }
 
   const parts: React.ReactNode[] = [];
   let cursor = 0;
@@ -34,7 +41,7 @@ export function HighlightedText({ text, result }: { text: string; result: NlpAna
     cursor = entity.end;
   });
   parts.push(<span key="tail">{text.slice(cursor)}</span>);
-  return <p className="text-sm leading-relaxed">{parts}</p>;
+  return <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed">{parts}</p>;
 }
 
 export function NlpPanel() {

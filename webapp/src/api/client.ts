@@ -124,11 +124,17 @@ async function getJson<T>(config: ApiConfig, path: string, signal?: AbortSignal)
   return response.json();
 }
 
-async function postJson<T>(config: ApiConfig, path: string, body: unknown): Promise<T> {
+async function postJson<T>(
+  config: ApiConfig,
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await request(config, path, {
     method: 'POST',
     headers: headers(config, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
+    signal,
   });
   if (!response.ok) await parseError(response);
   return response.json();
@@ -238,11 +244,14 @@ export const api = {
   shazam: (c: ApiConfig, audio: Blob) =>
     postBinary<ShazamResponse>(c, '/v1/shazam/match', audio),
 
-  chat: (c: ApiConfig, messages: ChatMessage[], maxTokens?: number) =>
-    postJson<ChatCompletionResponse>(c, '/v1/chat/completions', {
-      messages,
-      max_tokens: maxTokens,
-    }),
+  // The signal lets Stop / Clear cancel a non-streaming reply too.
+  chat: (c: ApiConfig, messages: ChatMessage[], maxTokens?: number, signal?: AbortSignal) =>
+    postJson<ChatCompletionResponse>(
+      c,
+      '/v1/chat/completions',
+      { messages, max_tokens: maxTokens },
+      signal,
+    ),
 
   imageStyles: (c: ApiConfig) => getJson<{ styles: string[] }>(c, '/v1/images/styles'),
   imageGenerate: (c: ApiConfig, prompt: string, n: number, style?: string) =>
