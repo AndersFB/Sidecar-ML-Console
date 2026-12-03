@@ -144,4 +144,51 @@ The server starts fine with no phone reachable — `sidecar_discover` and
 uv pip install -e ".[dev]" && .venv/bin/pytest
 ```
 
-The suite runs fully offline against a mocked phone.
+The suite runs fully offline against a mocked phone whose bodies come from
+`tests/fixtures/phone_responses.json` (see below).
+
+## Recording phone responses (once per release)
+
+The fake phone and a docs test read `tests/fixtures/phone_responses.json`: the
+real phone's response to each route the fake serves. The file in the repo
+starts as a seed copied from the fake (`"source": "seed from fake_phone …"`);
+replace it with a real recording once per app release. Tests never run the
+recorder.
+
+```bash
+cd mcp
+.venv/bin/python scripts/record_phone_responses.py --dry-run          # the plan, no network
+SIDECAR_TOKEN=<token> .venv/bin/python scripts/record_phone_responses.py --url http://PHONE:8080
+PYTHONPATH=src .venv/bin/pytest -q                                    # fake + docs vs. the recording
+git diff tests/fixtures/phone_responses.json                          # review before committing
+```
+
+- Leave `SIDECAR_TOKEN` out if the token is off in the app; `--token` works too.
+  The token is sent as a bearer header and never written to the file.
+- Keep the app in the foreground with Wi-Fi on. The run takes a minute or two
+  (image generation is the slow one).
+- Only read-only and one-shot requests are made, with tiny built-in inputs (a
+  gradient PNG, the phone's own text-to-speech clip, one sentence). Nothing
+  starts a stream, a broadcast, the camera or the microphone, and Song ID is
+  skipped because it sends audio to Apple; `--dry-run` lists all of it.
+- Before writing, base64 payloads become `<base64 omitted: N chars>`; IPv4
+  (real octets only, never under a `*version*` key) and IPv6 addresses (with
+  any `%zone`) become `<ip>`; host names under `.local`, `.lan`, `.home`,
+  `.internal`, `.fritz.box` or `.home.arpa`, and the `--url` host itself,
+  become `<host>`; device names (`Robin Lee's iPhone`, `Annes-iPhone`,
+  `iPhone-Robin`, …) become `<device>`; and keys such as `device_name`,
+  `hostname`, `ip` or `token` keep their name but get the value `<redacted>`.
+  Pass the phone's IP address as `--url`: a plain host name (`http://phone:8080`)
+  would also be blanked wherever that word appears in a response.
+- The recorder writes nothing, and exits non-zero, when `GET /health` and
+  `GET /` both fail (wrong address or token), or when an address, a home-network
+  host name, a device name, the `--url` host or the token is still found
+  anywhere in the output. It then prints what it found.
+- A route the phone refuses (e.g. `503` when Apple Intelligence is off) keeps
+  its previous entry, or is skipped if it has none, so the file only holds
+  successful answers. Routes the recorder never calls keep their entries; the
+  file's `source` then reads `mixed`.
+- If `test_docs_examples.py` fails afterwards, the phone returns a key the docs
+  example does not show: update `docs/api/*.md` (and the rest of the 6-way sync
+  in the repo's `CLAUDE.md`). If a tool test fails, the fake's `PINNED` fields in
+  `tests/fake_phone.py` hold the input-dependent values the tests rely on.

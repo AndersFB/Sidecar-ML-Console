@@ -3,13 +3,27 @@
 Enough of the real API to exercise the MCP server offline: raw-body binary in,
 base64 envelopes out, the `{"error": {...}}` shape, and a capability list whose
 availability the tests can flip.
+
+Response bodies come from `fixtures/phone_responses.json`, which
+`scripts/record_phone_responses.py` records from a real phone once per release,
+so the fake answers with the phone's own keys and values. Two things stay in
+this file on purpose:
+
+- the validation logic (400s, 503 gating) and the capability list, which the
+  tests flip;
+- `PINNED` values: fields whose content depends on the input. The recorder
+  sends a plain gradient PNG and a short clip, so a real recording has no face,
+  no text and no skeleton in it; the tests need one, so these fields are set
+  here on top of the recorded body.
 """
 
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import math
+from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -24,6 +38,9 @@ PNG = base64.b64decode(
 # A minimal 44-byte WAV header with no samples.
 WAV = b"RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00" + b"\x00" * 24
 
+# The capability list is test state, not a recording: tests flip availability,
+# image-gen is deliberately off, and test_gating.py pins these ids against
+# docs/api/server.md. The recorded list is checked against the docs instead.
 CAPABILITIES = [
     {"id": "chat", "name": "Chat", "category": "language", "available": True,
      "requires_network": False, "summary": "",
@@ -81,6 +98,91 @@ CAPABILITIES = [
      "endpoints": ["POST /v1/images/generations", "POST /v1/images/stylize",
                    "GET /v1/images/styles"]},
 ]
+
+
+FIXTURES_PATH = Path(__file__).parent / "fixtures" / "phone_responses.json"
+FIXTURES = json.loads(FIXTURES_PATH.read_text())
+RESPONSES: dict[str, dict] = FIXTURES["responses"]
+# Must match BASE64_MARKER in scripts/record_phone_responses.py.
+BASE64_MARKER_PREFIX = "<base64 omitted"
+
+
+def _hydrate(value, data: bytes = PNG):
+    """Swap each base64 marker for real bytes: WAV next to an audio content
+    type, PNG otherwise, so the MCP tools can decode what the fake returns."""
+    if isinstance(value, dict):
+        content_type = str(value.get("content_type", ""))
+        inner = WAV if content_type.startswith("audio/") else PNG if content_type else data
+        return {k: _hydrate(v, inner) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_hydrate(item, data) for item in value]
+    if isinstance(value, str) and value.startswith(BASE64_MARKER_PREFIX):
+        return base64.b64encode(data).decode()
+    return value
+
+
+def recorded(route: str) -> dict | list:
+    """The fixture body for a route, as a fresh copy with real media bytes."""
+    return _hydrate(copy.deepcopy(RESPONSES[route]["body"]))
+
+
+# Input-dependent fields, set on top of the recorded body (see the module
+# docstring). Everything not listed here is the phone's own answer.
+PINNED: dict[str, dict] = {
+    "POST /v1/vision/ocr": {
+        "text": "HELLO WORLD",
+        "lines": [{"text": "HELLO WORLD", "confidence": 0.98,
+                   "box_px": {"x": 1.0, "y": 2.0, "width": 90.0, "height": 20.0}}],
+    },
+    "POST /v1/vision/barcodes": {
+        "barcodes": [{"symbology": "qr", "payload": "https://example.com",
+                      "box_px": {"x": 0, "y": 0, "width": 10, "height": 10}}],
+    },
+    "POST /v1/vision/classify": {
+        "classifications": [{"label": "cat", "confidence": 0.91},
+                            {"label": "mammal", "confidence": 0.72}],
+    },
+    "POST /v1/vision/similarity": {"distance": 0.21, "similarity_hint": "near duplicate"},
+    "POST /v1/vision/faces": {
+        "faces": [{"box_px": {"x": 1, "y": 2, "width": 30, "height": 30},
+                   "yaw_deg": 1.5, "pitch_deg": -2.0, "roll_deg": 0.5,
+                   "landmarks": {"left_pupil": [{"x": 1.0, "y": 2.0}],
+                                 "face_contour": [{"x": 0, "y": 0}] * 40}}],
+    },
+    "POST /v1/vision/body-pose": {
+        "persons": [{"joints": {"nose": {"x": 1, "y": 2, "confidence": 0.9},
+                                "left_ear": {"x": 3, "y": 4, "confidence": 0.02}}}],
+    },
+    "POST /v1/vision/hand-pose": {
+        "hands": [{"chirality": "right",
+                   "joints": {"wrist": {"x": 1, "y": 2, "confidence": 0.95},
+                              "thumb_tip": {"x": 5, "y": 6, "confidence": 0.01}}}],
+    },
+    "POST /v1/vision/document": {
+        "detected": True, "confidence": 0.88,
+        "quad_px": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}, {"x": 0, "y": 10}],
+    },
+    "POST /v1/voice/analyze": {"median_f0_hz": 118.4, "voiced_ratio": 0.62},
+    "POST /v1/voice/respeak": {"text": "hello from the phone"},
+    "POST /v1/speech/transcribe": {
+        "text": "hello there",
+        "segments": [{"start_s": 0.0, "end_s": 1.0, "text": "hello there"}],
+    },
+    "POST /v1/sound/classify": {
+        "top": [{"label": "dog", "confidence": 0.7}],
+        "windows": [{"start_s": 0.0, "end_s": 1.5,
+                     "classifications": [{"label": "dog", "confidence": 0.7}]}],
+    },
+    "POST /v1/chat/completions": {"content": "Hi from the phone."},
+}
+
+
+def canned(route: str) -> dict:
+    """The recorded body with this route's pinned fields applied."""
+    body = recorded(route)
+    pinned = {k: v for k, v in PINNED.get(route, {}).items() if k != "content"}
+    body.update(copy.deepcopy(pinned))
+    return body
 
 
 class State:
@@ -195,11 +297,11 @@ def _envelope(data: bytes, content_type: str, **extra) -> dict:
 # --------------------------------------------------------------------- routes
 
 async def root(request: Request):
-    return JSONResponse({"app": "Sidecar ML", "capabilities": "/v1/capabilities", "version": "1.0"})
+    return JSONResponse(recorded("GET /"))
 
 
 async def health(request: Request):
-    return JSONResponse({"app": "Sidecar ML", "status": "ok", "uptime_s": 12.5, "version": "1.0"})
+    return JSONResponse(recorded("GET /health"))
 
 
 async def capabilities(request: Request):
@@ -214,12 +316,7 @@ async def ocr(request: Request):
                             choices={"level": {"accurate", "fast"}})) is not None:
         return bad
     await _record(request)
-    return JSONResponse({
-        "image": {"width": 100, "height": 50},
-        "text": "HELLO WORLD",
-        "lines": [{"text": "HELLO WORLD", "confidence": 0.98,
-                   "box_px": {"x": 1.0, "y": 2.0, "width": 90.0, "height": 20.0}}],
-    })
+    return JSONResponse(canned("POST /v1/vision/ocr"))
 
 
 async def barcodes(request: Request):
@@ -228,21 +325,17 @@ async def barcodes(request: Request):
     if unknown:
         return _error(400, "bad_request", f"Unknown symbologies {unknown}.")
     await _record(request)
-    return JSONResponse({"image": {"width": 100, "height": 50},
-                         "barcodes": [{"symbology": "qr", "payload": "https://example.com",
-                                       "box_px": {"x": 0, "y": 0, "width": 10, "height": 10}}]})
+    return JSONResponse(canned("POST /v1/vision/barcodes"))
 
 
 async def classify(request: Request):
     await _record(request)
-    return JSONResponse({"image": {"width": 100, "height": 50},
-                         "classifications": [{"label": "cat", "confidence": 0.91},
-                                             {"label": "mammal", "confidence": 0.72}]})
+    return JSONResponse(canned("POST /v1/vision/classify"))
 
 
 async def feature_print(request: Request):
     await _record(request)
-    return JSONResponse({"element_count": 768, "embedding": [0.0123456] * 768})
+    return JSONResponse(canned("POST /v1/vision/feature-print"))
 
 
 async def similarity(request: Request):
@@ -250,7 +343,7 @@ async def similarity(request: Request):
     if "image_a_base64" not in body or "image_b_base64" not in body:
         return _error(400, "bad_request", "Invalid JSON body: missing key 'image_a_base64'")
     state.received.append({"path": request.url.path, "content_type": request.headers.get("content-type")})
-    return JSONResponse({"distance": 0.21, "similarity_hint": "near duplicate"})
+    return JSONResponse(canned("POST /v1/vision/similarity"))
 
 
 async def subject_mask(request: Request):
@@ -258,37 +351,27 @@ async def subject_mask(request: Request):
                             choices={"mode": {"cutout", "mask"}})) is not None:
         return bad
     await _record(request)
-    return JSONResponse(_envelope(PNG, "image/png", width=1, height=1))
+    return JSONResponse(canned("POST /v1/vision/subject-mask"))
 
 
 async def person_segmentation(request: Request):
     await _record(request)
-    return JSONResponse(_envelope(PNG, "image/png", width=1, height=1))
+    return JSONResponse(canned("POST /v1/vision/person-segmentation"))
 
 
 async def faces(request: Request):
     await _record(request)
-    return JSONResponse({
-        "image": {"width": 100, "height": 50},
-        "faces": [{"box_px": {"x": 1, "y": 2, "width": 30, "height": 30},
-                   "yaw_deg": 1.5, "pitch_deg": -2.0, "roll_deg": 0.5,
-                   "landmarks": {"left_pupil": [{"x": 1.0, "y": 2.0}],
-                                 "face_contour": [{"x": 0, "y": 0}] * 40}}],
-    })
+    return JSONResponse(canned("POST /v1/vision/faces"))
 
 
 async def body_pose(request: Request):
     await _record(request)
-    return JSONResponse({"image": {"width": 100, "height": 50}, "persons": [
-        {"joints": {"nose": {"x": 1, "y": 2, "confidence": 0.9},
-                    "left_ear": {"x": 3, "y": 4, "confidence": 0.02}}}]})
+    return JSONResponse(canned("POST /v1/vision/body-pose"))
 
 
 async def hand_pose(request: Request):
     await _record(request)
-    return JSONResponse({"image": {"width": 100, "height": 50}, "hands": [
-        {"chirality": "right", "joints": {"wrist": {"x": 1, "y": 2, "confidence": 0.95},
-                                          "thumb_tip": {"x": 5, "y": 6, "confidence": 0.01}}}]})
+    return JSONResponse(canned("POST /v1/vision/hand-pose"))
 
 
 async def document(request: Request):
@@ -297,21 +380,27 @@ async def document(request: Request):
         return bad
     await _record(request)
     corrected = BOOLEANS[request.query_params.get("correct", "true").lower()]
-    return JSONResponse({
-        "detected": True, "confidence": 0.88,
-        "image": {"width": 100, "height": 50},
-        "quad_px": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}, {"x": 0, "y": 10}],
-        **({"corrected": _envelope(PNG, "image/png", width=1, height=1)} if corrected else {}),
-    })
+    body = canned("POST /v1/vision/document")
+    scan = body.pop("corrected", None)
+    if corrected:
+        # A recording of a plain sample finds no document, so it may carry no
+        # scan; the envelope shape is the one every binary route uses.
+        body["corrected"] = scan or _envelope(PNG, "image/png", width=1, height=1)
+    return JSONResponse(body)
+
+
+def _generated(route: str, n: int) -> dict:
+    body = canned(route)
+    item = (body.get("data") or [{"b64_json": base64.b64encode(PNG).decode()}])[0]
+    body["data"] = [copy.deepcopy(item) for _ in range(n)]
+    return body
 
 
 async def images_generations(request: Request):
     if (blocked := _guard("POST /v1/images/generations")) is not None:
         return blocked
     body = await request.json()
-    n = int(body.get("n", 1))
-    return JSONResponse({"created": 0, "data": [
-        {"b64_json": base64.b64encode(PNG).decode()} for _ in range(n)]})
+    return JSONResponse(_generated("POST /v1/images/generations", int(body.get("n", 1))))
 
 
 async def images_stylize(request: Request):
@@ -321,32 +410,23 @@ async def images_stylize(request: Request):
     if not body.get("image_base64"):
         return _error(400, "bad_request", "'image_base64' is not valid base64.")
     state.received.append({"path": request.url.path, "body": body})
-    n = int(body.get("n", 1))
-    return JSONResponse({"created": 0, "data": [
-        {"b64_json": base64.b64encode(PNG).decode()} for _ in range(n)]})
+    return JSONResponse(_generated("POST /v1/images/stylize", int(body.get("n", 1))))
 
 
 async def images_styles(request: Request):
     if (blocked := _guard("GET /v1/images/styles")) is not None:
         return blocked
-    return JSONResponse({"styles": ["animation", "illustration", "sketch"]})
+    return JSONResponse(recorded("GET /v1/images/styles"))
 
 
 # ------------------------------------------------------------- voice effects
 
-VOICE_PRESETS = {
-    "presets": [
-        {"id": "none", "name": "None", "parameters": {}},
-        {"id": "giant", "name": "Giant",
-         "parameters": {"pitch_cents": -800, "rate": 0.9, "reverb_preset": "largeRoom"}},
-    ],
-    "distortion_presets": ["multiDecimated1", "speechRadioTower"],
-    "reverb_presets": ["smallRoom", "largeRoom", "cathedral"],
-}
+# The phone validates preset names against this same table.
+VOICE_PRESETS = recorded("GET /v1/voice/presets")
 
 
 async def voice_presets(request: Request):
-    return JSONResponse(VOICE_PRESETS)
+    return JSONResponse(recorded("GET /v1/voice/presets"))
 
 
 async def voice_transform(request: Request):
@@ -362,16 +442,12 @@ async def voice_transform(request: Request):
                 "reverb_preset": VOICE_PRESETS["reverb_presets"],
                 "distortion_preset": VOICE_PRESETS["distortion_presets"]})) is not None:
             return bad
-    return JSONResponse(_envelope(WAV, "audio/wav", duration_s=1.5, sample_rate=44100))
+    return JSONResponse(canned("POST /v1/voice/transform"))
 
 
 async def voice_analyze(request: Request):
     await _record(request)
-    return JSONResponse({
-        "median_f0_hz": 118.4, "f0_low_hz": 96.2, "f0_high_hz": 151.0,
-        "spectral_centroid_hz": 1840.5, "voiced_ratio": 0.62,
-        "duration_s": 4.1, "sample_rate": 44100,
-    })
+    return JSONResponse(canned("POST /v1/voice/analyze"))
 
 
 async def voice_respeak(request: Request):
@@ -383,27 +459,18 @@ async def voice_respeak(request: Request):
             "distortion_preset": VOICE_PRESETS["distortion_presets"]})) is not None:
         return bad
     state.received.append({"path": request.url.path, "body": body})
-    return JSONResponse(_envelope(
-        WAV, "audio/wav", duration_s=2.9, sample_rate=22050, text="hello from the phone"
-    ))
+    return JSONResponse(canned("POST /v1/voice/respeak"))
 
 
 # -------------------------------------------------------------- face effects
 
-FACE_PRESETS = {
-    "presets": [
-        {"id": "none", "name": "None", "parameters": {}},
-        {"id": "cartoon", "name": "Cartoon",
-         "parameters": {"eye_size": 0.75, "style": "comic", "style_amount": 0.85}},
-    ],
-    "styles": ["none", "comic", "crystallize", "pixellate", "noir"],
-}
+FACE_PRESETS = recorded("GET /v1/face/presets")
 
 
 async def face_presets(request: Request):
     if (blocked := _guard("GET /v1/face/presets")) is not None:
         return blocked
-    return JSONResponse(FACE_PRESETS)
+    return JSONResponse(recorded("GET /v1/face/presets"))
 
 
 async def face_transform(request: Request):
@@ -420,12 +487,9 @@ async def face_transform(request: Request):
             return bad
     # `faces: 0` is the no-face-found case, which callers must not treat as an
     # error; the query flag lets a test drive it.
-    faces = 0 if request.query_params.get("preset") == "noface" else 1
-    return JSONResponse({
-        "image": {"width": 1, "height": 1},
-        "faces": faces,
-        "result": _envelope(PNG, "image/png", width=1, height=1),
-    })
+    response = canned("POST /v1/face/transform")
+    response["faces"] = 0 if request.query_params.get("preset") == "noface" else 1
+    return JSONResponse(response)
 
 
 async def speak(request: Request):
@@ -436,32 +500,29 @@ async def speak(request: Request):
         if name in body and not isinstance(body[name], (int, float)):
             return _error(400, "bad_request", f"Invalid JSON body: '{name}' must be a number")
     state.received.append({"path": request.url.path, "body": body})
-    return JSONResponse(_envelope(WAV, "audio/wav", duration_s=0.0, sample_rate=44100))
+    return JSONResponse(canned("POST /v1/speech/speak"))
 
 
 async def voices(request: Request):
-    return JSONResponse({"voices": [{"identifier": "com.apple.voice.compact.en-US.Samantha",
-                                     "language": "en-US", "name": "Samantha",
-                                     "quality": "default", "is_novelty": False,
-                                     "is_personal": False}]})
+    return JSONResponse(recorded("GET /v1/speech/voices"))
 
 
 async def transcribe(request: Request):
     if (bad := _check_query(request, booleans=["download"])) is not None:
         return bad
     await _record(request)
-    return JSONResponse({"locale": "en-US", "text": "hello there",
-                         "segments": [{"start_s": 0.0, "end_s": 1.0, "text": "hello there"}]})
+    return JSONResponse(canned("POST /v1/speech/transcribe"))
 
 
 async def transcribe_locales(request: Request):
-    return JSONResponse({"installed": ["en-US"], "supported": ["en-US", "de-DE"]})
+    return JSONResponse(recorded("GET /v1/speech/transcribe/locales"))
 
 
 async def translation_languages(request: Request):
-    payload: dict = {"languages": ["en", "de", "fr"]}
-    if request.query_params.get("target"):
-        payload["pair_status"] = "installed"
+    payload = recorded("GET /v1/translation/languages")
+    # Recorded with a target; without one the phone omits pair_status.
+    if not request.query_params.get("target"):
+        payload.pop("pair_status", None)
     return JSONResponse(payload)
 
 
@@ -471,27 +532,30 @@ async def translate(request: Request):
         return _error(400, "bad_request", "Invalid JSON body: missing key 'target'")
     items = body.get("texts") or [body.get("text", "")]
     state.received.append({"path": request.url.path, "body": body})
-    return JSONResponse({"translations": [{"text": f"[{body['target']}] {t}"} for t in items]})
+    response = canned("POST /v1/translation/translate")
+    template = (response.get("translations") or [{}])[0]
+    # Echo the input so tests can see what was sent; keep the phone's item keys.
+    response["translations"] = [{**template, "text": f"[{body['target']}] {t}"} for t in items]
+    return JSONResponse(response)
 
 
 async def nlp_analyze(request: Request):
     body = await request.json()
     state.received.append({"path": request.url.path, "body": body})
-    return JSONResponse({"language": "en", "sentiment": 0.6,
-                         "language_hypotheses": [{"language": "en", "confidence": 0.99}],
-                         "entities": [{"text": "Anders", "type": "person", "start": 0, "end": 6}],
-                         "tokens": [{"text": "Anders", "lemma": "anders", "pos": "Noun"}]})
+    return JSONResponse(canned("POST /v1/nlp/analyze"))
 
 
 async def nlp_embed(request: Request):
     body = await request.json()
     texts = body.get("texts") or [body.get("text", "")]
-    return JSONResponse({"dimension": 512, "language": "en",
-                         "embeddings": [[0.01] * 512 for _ in texts]})
+    response = canned("POST /v1/nlp/embed")
+    vector = response["embeddings"][0]
+    response["embeddings"] = [list(vector) for _ in texts]
+    return JSONResponse(response)
 
 
 async def nlp_similarity(request: Request):
-    return JSONResponse({"cosine": 0.87, "distance": 0.13})
+    return JSONResponse(canned("POST /v1/nlp/similarity"))
 
 
 async def sound_classify(request: Request):
@@ -500,26 +564,20 @@ async def sound_classify(request: Request):
     if (bad := _check_query(request, numbers=["window", "top_k"])) is not None:
         return bad
     await _record(request)
-    return JSONResponse({"duration_s": 3.0,
-                         "top": [{"label": "dog", "confidence": 0.7}],
-                         "windows": [{"start_s": 0.0, "end_s": 1.5,
-                                      "classifications": [{"label": "dog", "confidence": 0.7}]}]})
+    return JSONResponse(canned("POST /v1/sound/classify"))
 
 
 async def sound_labels(request: Request):
-    return JSONResponse({"labels": ["dog", "siren", "speech"]})
+    return JSONResponse(recorded("GET /v1/sound/labels"))
 
 
 async def shazam(request: Request):
     await _record(request)
-    return JSONResponse({"matched": True, "media": {"title": "Test Song", "artist": "Tester",
-                                                    "album": "Fixtures", "offset_s": 1.0,
-                                                    "shazam_id": "1"}})
+    return JSONResponse(canned("POST /v1/shazam/match"))
 
 
 async def models(request: Request):
-    return JSONResponse({"object": "list", "data": [
-        {"id": "apple-fm", "object": "model", "created": 0, "owned_by": "apple"}]})
+    return JSONResponse(recorded("GET /v1/models"))
 
 
 async def chat_completions(request: Request):
@@ -527,16 +585,15 @@ async def chat_completions(request: Request):
     if not body.get("messages"):
         return _error(400, "bad_request", "Invalid JSON body: missing key 'messages'")
     state.received.append({"path": request.url.path, "body": body})
-    return JSONResponse({
-        "id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "apple-fm",
-        # `length` when the answer used the whole max_tokens budget; the
-        # fake's answer is 5 tokens, so a cap at or below that cuts it off.
-        "choices": [{"index": 0,
-                     "finish_reason": "length" if body.get("max_tokens", 99) <= 5 else "stop",
-                     "message": {"role": "assistant", "content": "Hi from the phone."}}],
-        "usage": {"prompt_tokens": 4, "completion_tokens": 5, "total_tokens": 9,
-                  "estimated": True},
-    })
+    response = canned("POST /v1/chat/completions")
+    choice = (response.get("choices") or [{}])[0]
+    # `length` when the answer used the whole max_tokens budget; the
+    # fake's answer is 5 tokens, so a cap at or below that cuts it off.
+    choice["finish_reason"] = "length" if body.get("max_tokens", 99) <= 5 else "stop"
+    choice["message"] = {**choice.get("message", {}), "role": "assistant",
+                         "content": PINNED["POST /v1/chat/completions"]["content"]}
+    response["choices"] = [choice]
+    return JSONResponse(response)
 
 
 app = Starlette(routes=[
