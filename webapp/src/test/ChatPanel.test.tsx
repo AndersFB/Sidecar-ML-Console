@@ -408,3 +408,70 @@ describe('ChatPanel context overflow', () => {
     expect(screen.getByLabelText('Chat message')).toHaveValue('a very long message');
   });
 });
+
+describe('ChatPanel cancelling a non-streaming request', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('sidecar.baseUrl', BASE);
+    localStorage.setItem('sidecar.chat.stream', 'false');
+    // The phone never answers: only an abort can free the panel.
+    server.use(http.post(`${BASE}/v1/chat/completions`, () => new Promise<Response>(() => {})));
+  });
+
+  it('Stop aborts it and frees the panel', async () => {
+    await renderChat();
+    await sendMessage('slow question');
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+
+    await sendButtonBack();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('Clear aborts it and frees the panel', async () => {
+    await renderChat();
+    await sendMessage('slow question');
+    await screen.findByRole('button', { name: 'Stop' });
+    await userEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+
+    await sendButtonBack();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Talk to the Apple Intelligence model/)).toBeInTheDocument();
+  });
+});
+
+describe('ChatPanel saved history', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('sidecar.baseUrl', BASE);
+    localStorage.setItem('sidecar.chat.stream', 'false');
+  });
+
+  it("drops saved turns with a role the phone rejects, so sends don't keep failing", async () => {
+    localStorage.setItem(
+      'sidecar.chat.history',
+      JSON.stringify([
+        { role: 'user', content: 'kept question' },
+        { role: 'tool', content: 'tool output' },
+        { role: 'assistant', content: 'kept answer' },
+      ]),
+    );
+    const sent: { role: string }[][] = [];
+    server.use(
+      http.post(`${BASE}/v1/chat/completions`, async ({ request }) => {
+        const body = (await request.json()) as { messages: { role: string }[] };
+        sent.push(body.messages);
+        return HttpResponse.json({
+          choices: [{ message: { role: 'assistant', content: 'fine' }, finish_reason: 'stop' }],
+        });
+      }),
+    );
+    await renderChat();
+    expect(screen.getByText('kept question')).toBeInTheDocument();
+    expect(screen.queryByText('tool output')).not.toBeInTheDocument();
+
+    await sendMessage('next');
+    expect(await screen.findByText('fine')).toBeInTheDocument();
+    expect(sent[0].map((message) => message.role)).toEqual(['system', 'user', 'assistant', 'user']);
+  });
+});

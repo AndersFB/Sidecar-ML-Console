@@ -26,9 +26,12 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'respeak', label: 'Re-speak' },
 ];
 
+/** A saved mode this panel doesn't have would render no tab body at all. */
+const isMode = (value: unknown): value is Mode => MODES.some((mode) => mode.id === value);
+
 export function VoiceFxPanel() {
   const { config, connectedConfig, status } = useConnection();
-  const [mode, setMode] = usePersistentState<Mode>('sidecar.voicefx.mode', 'transform');
+  const [mode, setMode] = usePersistentState<Mode>('sidecar.voicefx.mode', 'transform', isMode);
   const [parameters, setParameters] = usePersistentState<VoiceParameters>(
     'sidecar.voicefx.parameters',
     DEFAULT_VOICE_PARAMETERS,

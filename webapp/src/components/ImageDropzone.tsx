@@ -117,7 +117,12 @@ export function ImageDropzone({
           accept="image/*"
           hidden
           data-testid="image-input"
-          onChange={(event) => handleFile(event.target.files?.[0])}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            // Reset, so choosing the same file again still fires change.
+            event.target.value = '';
+            handleFile(file);
+          }}
         />
       </button>
       <button

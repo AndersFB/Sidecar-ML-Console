@@ -52,6 +52,11 @@ export function ShazamPanel() {
       {result && !result.matched && (
         <Card><p className="text-sm text-ink-2">No match found.</p></Card>
       )}
+      {result?.matched && !result.media && (
+        <Card>
+          <p className="text-sm text-ink-2">Matched, but the phone sent no song details.</p>
+        </Card>
+      )}
       {result?.matched && result.media && (
         <Card title="Match">
           <div className="flex gap-4">

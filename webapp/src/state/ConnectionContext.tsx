@@ -176,7 +176,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setHealth(healthResult);
       setCapabilities(caps);
       setStatus('online');
-      setConnectedConfig(config);
+      // Same phone, same token: keep the snapshot, so a repeat Connect doesn't
+      // drop in-flight panel results or restart live sessions.
+      setConnectedConfig((previous) =>
+        previous && previous.baseUrl === config.baseUrl && previous.token === config.token
+          ? previous
+          : config,
+      );
       setRecentUrls((current) =>
         [config.baseUrl, ...current.filter((url) => url !== config.baseUrl)].slice(0, 5),
       );

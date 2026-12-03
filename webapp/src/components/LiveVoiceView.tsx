@@ -46,6 +46,8 @@ export function LiveVoiceView({
   const [monitor, setMonitor] = useState(true);
   const [sent, setSent] = useState(0);
   const [received, setReceived] = useState(0);
+  // The phone's latest non-fatal error frame (e.g. a rejected parameter).
+  const [notice, setNotice] = useState<string | null>(null);
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -63,6 +65,7 @@ export function LiveVoiceView({
   // reconnect (see the separate effect below).
   useEffect(() => {
     let disposed = false;
+    setNotice(null);
     const socketUrl = liveSocketUrl(config, '/v1/voice/stream');
     if (socketUrl === null) {
       onErrorRef.current(INVALID_ADDRESS_MESSAGE);
@@ -98,6 +101,7 @@ export function LiveVoiceView({
       playerRef.current = player;
 
       let errored = false;
+      let lastServerError: string | null = null;
       socketRef.current = new LiveSocket(socketUrl, {
         onReady: () => {
           // The rate must be agreed before the first audio frame — a socket
@@ -110,6 +114,8 @@ export function LiveVoiceView({
           setReady(true);
         },
         onMedia: (data) => {
+          lastServerError = null;
+          setNotice(null);
           setReceived((count) => count + 1);
           if (monitorRef.current) player.push(pcm16ToFloat(data));
         },
@@ -117,12 +123,21 @@ export function LiveVoiceView({
           errored = true;
           onErrorRef.current(message);
         },
+        // Not fatal: the phone keeps the stream open after reporting a bad
+        // control frame, so show it and keep running. If the phone does end
+        // the session, the close below reports this message as the reason.
+        onServerError: (message) => {
+          lastServerError = message;
+          setNotice(message);
+        },
         onClose: () => {
           readyRef.current = false;
           setReady(false);
-          // Closed by the phone or the network, with no error to show: without
-          // this the view sat on "Connecting…" forever with the mic still on.
-          if (!errored && !disposed) onErrorRef.current('Connection to the phone was lost.');
+          // Closed by the phone or the network: without this the view sat on
+          // "Connecting…" forever with the mic still on.
+          if (!errored && !disposed) {
+            onErrorRef.current(lastServerError ?? 'Connection to the phone was lost.');
+          }
         },
       });
     })();
@@ -167,6 +182,11 @@ export function LiveVoiceView({
           Monitor
         </label>
       </div>
+      {notice && (
+        <p role="status" data-testid="live-voice-notice" className="text-xs text-amber-a">
+          {notice}
+        </p>
+      )}
       <p className="text-xs text-ink-3">
         Audio streams to the phone in 100 ms chunks and is transformed on-device;
         nothing is recorded. Moving a slider retunes the effect without

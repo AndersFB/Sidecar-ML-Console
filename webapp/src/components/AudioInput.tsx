@@ -132,6 +132,8 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
         data-testid="audio-input"
         onChange={(event) => {
           const file = event.target.files?.[0];
+          // Reset, so choosing the same file again still fires change.
+          event.target.value = '';
           if (file) {
             setFileName(file.name);
             onAudio(file, file.name);

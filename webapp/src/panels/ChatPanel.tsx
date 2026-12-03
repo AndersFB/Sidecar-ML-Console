@@ -24,6 +24,11 @@ const LENGTH_NOTE = 'Answer cut off at max_tokens.';
 const DOES_NOT_FIT =
   "This message doesn't fit in the on-device model's memory (~4k tokens), even without the earlier conversation. Clear the conversation or send a shorter message.";
 
+/** The roles the transcript sends back; a saved 'tool' turn would fail every send. */
+const CHAT_ROLES: readonly string[] = ['user', 'assistant', 'system'];
+
+const hasChatRole = (message: ChatMessage) => CHAT_ROLES.includes(message.role);
+
 /** A saved transcript that isn't a list of messages (corrupt or foreign) is ignored. */
 function isChatHistory(value: unknown): value is ChatMessage[] {
   return (
@@ -49,6 +54,11 @@ export function ChatPanel() {
     [],
     isChatHistory,
   );
+  // Turns with another role (say 'tool', from a hand-edited or foreign save)
+  // are dropped: the phone rejects them, so every later send would fail.
+  useEffect(() => {
+    setMessages((current) => (current.every(hasChatRole) ? current : current.filter(hasChatRole)));
+  }, [setMessages]);
   const [input, setInput] = useState('');
   const [system, setSystem] = usePersistentState(
     'sidecar.chat.system',
@@ -129,7 +139,9 @@ export function ChatPanel() {
               config,
               { messages: request },
               (delta) => {
-                if (!replyStarted) {
+                // A delta that lands after Clear (before the abort does) must
+                // not remember a fit for the conversation that was cleared.
+                if (!replyStarted && !cleared()) {
                   replyStarted = true;
                   markFit();
                 }
@@ -144,10 +156,10 @@ export function ChatPanel() {
               },
               controller.signal,
             );
-            if (!replyStarted) markFit();
+            if (!replyStarted && !cleared()) markFit();
             if (finishReason === 'length') note(LENGTH_NOTE);
           } else {
-            const response = await api.chat(config, request);
+            const response = await api.chat(config, request, undefined, controller.signal);
             // Cleared while the request was out: don't bring the old conversation back.
             if (cleared() || controller.signal.aborted) return;
             markFit();
@@ -218,6 +230,7 @@ export function ChatPanel() {
         {messages.map((message, index) => (
           <div
             key={index}
+            dir="auto"
             className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
               message.role === 'user'
                 ? 'self-end bg-indigo-a/30'
@@ -251,7 +264,7 @@ export function ChatPanel() {
           placeholder="Message the on-device model…"
           aria-label="Chat message"
         />
-        {busy && useStreaming ? (
+        {busy ? (
           <Button variant="danger" onClick={() => abortRef.current?.abort()}>
             Stop
           </Button>

@@ -79,7 +79,7 @@ export function TranscribePanel() {
       {result && (
         <>
           <Card title={`Transcript (${result.locale})`} actions={<CopyButton text={result.text} />}>
-            <p className="whitespace-pre-wrap text-sm leading-relaxed">{result.text || '(silence)'}</p>
+            <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed">{result.text || '(silence)'}</p>
           </Card>
           {result.segments.length > 0 && (
             <Card title="Segments">
@@ -89,7 +89,7 @@ export function TranscribePanel() {
                     <span className="text-cyan-a">
                       {segment.start_s.toFixed(1)}–{segment.end_s.toFixed(1)}s
                     </span>{' '}
-                    {segment.text}
+                    <span dir="auto">{segment.text}</span>
                   </li>
                 ))}
               </ul>

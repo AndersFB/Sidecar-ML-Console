@@ -121,14 +121,16 @@ describe('LiveSocket', () => {
     expect(onReady).toHaveBeenCalledWith('abc');
   });
 
-  it('reports an admission failure as an error, not a silent close', () => {
+  it('reports an error frame as a server error, not a socket failure', () => {
     const onError = vi.fn();
-    new LiveSocket('ws://phone.test/v1/face/stream', { onError });
+    const onServerError = vi.fn();
+    new LiveSocket('ws://phone.test/v1/face/stream', { onError, onServerError });
     FakeWebSocket.instances[0].emitText({
       type: 'error',
       message: 'Another client is already streaming face.',
     });
-    expect(onError).toHaveBeenCalledWith('Another client is already streaming face.');
+    expect(onServerError).toHaveBeenCalledWith('Another client is already streaming face.');
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('routes binary frames to onMedia and leaves them untouched', () => {

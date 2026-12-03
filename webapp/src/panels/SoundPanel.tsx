@@ -51,6 +51,9 @@ export function SoundPanel() {
       {result && (
         <>
           <Card title={`Top sounds across ${result.duration_s.toFixed(1)}s`}>
+            {result.top.length === 0 && (
+              <p className="text-sm text-ink-3">No sounds recognised.</p>
+            )}
             <ul className="flex flex-col gap-1.5">
               {result.top.map((item) => (
                 <li key={item.label} className="flex items-center gap-3 text-sm">
