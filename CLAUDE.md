@@ -135,11 +135,17 @@ capabilities deciding which tools are advertised.
 ```bash
 cd mcp               # its own project root
 uv venv && uv pip install -e ".[dev]"
-.venv/bin/pytest     # 104 tests, fully offline against tests/fake_phone.py
+.venv/bin/pytest     # 231 tests, fully offline against tests/fake_phone.py
 sidecar-ml-mcp                          # stdio
 sidecar-ml-mcp --transport http --port 8765
 ```
 
+- **Recorded phone responses.** `tests/fake_phone.py` serves the bodies in
+  `tests/fixtures/phone_responses.json`, and `tests/test_docs_examples.py`
+  fails when a `docs/api/*.md` example lacks a top-level key the phone returns.
+  The owner refreshes the file once per release with
+  `scripts/record_phone_responses.py --url http://PHONE:8080` (see
+  `mcp/README.md`); agents and tests never run it against a phone.
 - **The stdout rule inverts here.** On stdio transport stdout *is* the JSON-RPC
   channel, so loguru is pinned to stderr and `print()` is banned package-wide.
 - Media arguments accept a path, an http(s) URL, or base64; content type is
