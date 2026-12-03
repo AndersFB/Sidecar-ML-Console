@@ -22,6 +22,64 @@ import httpx
 from loguru import logger
 
 
+def entity_text(text: str, entity: dict) -> str:
+    """The substring an NLP entity points at.
+
+    `/v1/nlp/analyze` reports entity `start`/`end` as UTF-16 code-unit offsets
+    (what JavaScript strings index by), not Python code points: an emoji or
+    other astral character counts as 2 units, a flag as 4. Slicing `text`
+    directly would drift after the first such character, so this slices the
+    UTF-16 encoding instead. Combining marks are their own code units, so
+    "é" written as e + U+0301 is 2 units — the same in both encodings.
+
+        for entity in phone.analyze_text(text)["entities"]:
+            print(entity["type"], entity_text(text, entity))
+    """
+    try:
+        units = text.encode("utf-16-le")
+    except UnicodeEncodeError as error:
+        raise ValueError(f"text is not valid Unicode: {error}") from error
+    start, end = int(entity["start"]), int(entity["end"])
+    if not 0 <= start <= end <= len(units) // 2:
+        raise ValueError(
+            f"entity offsets {start}..{end} fall outside the text "
+            f"({len(units) // 2} UTF-16 units)"
+        )
+    try:
+        return units[2 * start : 2 * end].decode("utf-16-le")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            f"entity offsets {start}..{end} split a surrogate pair — "
+            "they are not UTF-16 offsets into this text"
+        ) from error
+
+
+class ChatAnswer(str):
+    """A chat reply: the answer text, plus `finish_reason` and `usage`.
+
+    A `str` subclass so every existing caller of `chat()` keeps working
+    unchanged; `finish_reason` is `"length"` when the reply used the whole
+    `max_tokens` budget (i.e. it was cut off), else `"stop"`.
+    """
+
+    finish_reason: str | None
+    usage: dict | None
+
+    def __new__(
+        cls, content: str, finish_reason: str | None = None, usage: dict | None = None
+    ) -> "ChatAnswer":
+        answer = super().__new__(cls, content)
+        answer.finish_reason = finish_reason
+        answer.usage = usage
+        return answer
+
+
+def _options(**kwargs: Any) -> dict:
+    """Query/JSON options with unset (None) ones dropped, so the phone's
+    defaults apply (httpx sends query booleans as `true`/`false`)."""
+    return {key: value for key, value in kwargs.items() if value is not None}
+
+
 class SidecarError(RuntimeError):
     def __init__(self, status: int, code: str, message: str):
         super().__init__(f"[{status} {code}] {message}")
@@ -91,12 +149,28 @@ class SidecarClient:
 
     # ---------------------------------------------------------------- vision
 
-    def ocr(self, image: str | Path, languages: str | None = None) -> dict:
-        params = {"languages": languages} if languages else {}
+    def ocr(
+        self,
+        image: str | Path,
+        languages: str | None = None,
+        level: str | None = None,
+        correction: bool | None = None,
+    ) -> dict:
+        """`level`: accurate (phone default) | fast. `correction`: language-model
+        correction of the recognized text (phone default true)."""
+        params = _options(languages=languages or None, level=level, correction=correction)
         return self._post_file("/v1/vision/ocr", image, "image/jpeg", params)
 
-    def barcodes(self, image: str | Path) -> dict:
-        return self._post_file("/v1/vision/barcodes", image, "image/jpeg")
+    def barcodes(
+        self, image: str | Path, symbologies: str | list[str] | None = None
+    ) -> dict:
+        """`symbologies` filters the codes looked for, e.g. `["qr", "ean13"]` or
+        `"qr,ean13"` (default: all; an unknown name → 400)."""
+        if isinstance(symbologies, (list, tuple)):
+            symbologies = ",".join(symbologies)
+        return self._post_file(
+            "/v1/vision/barcodes", image, "image/jpeg", _options(symbologies=symbologies)
+        )
 
     def classify(self, image: str | Path, top_k: int = 10) -> dict:
         return self._post_file("/v1/vision/classify", image, "image/jpeg", {"top_k": top_k})
@@ -113,9 +187,19 @@ class SidecarClient:
             },
         )
 
-    def remove_background(self, image: str | Path, out: str | Path) -> Path:
-        """Saves a transparent-background PNG cutout and returns its path."""
-        result = self._post_file("/v1/vision/subject-mask", image, "image/jpeg")
+    def remove_background(
+        self,
+        image: str | Path,
+        out: str | Path,
+        mode: str | None = None,
+        crop: bool | None = None,
+    ) -> Path:
+        """Saves the PNG and returns its path. `mode`: cutout (phone default,
+        transparent background) | mask (white-on-black). `crop`: cutout only —
+        crop to the subject's bounding box (phone default false)."""
+        result = self._post_file(
+            "/v1/vision/subject-mask", image, "image/jpeg", _options(mode=mode, crop=crop)
+        )
         out_path = Path(out)
         out_path.write_bytes(base64.b64decode(result["data_base64"]))
         return out_path
@@ -143,12 +227,21 @@ class SidecarClient:
         )
 
     def scan_document(
-        self, image: str | Path, out: str | Path | None = None, format: str = "png"
+        self,
+        image: str | Path,
+        out: str | Path | None = None,
+        format: str = "png",
+        correct: bool | None = None,
     ) -> dict:
         """Detect a document; `format` (png | jpeg) sets the corrected-scan
-        encoding — JPEG is typically 5-10x smaller for photographed documents."""
+        encoding — JPEG is typically 5-10x smaller for photographed documents.
+        `correct=False` skips the corrected scan (corners only), which also
+        lifts the 50 MP cap to the usual 100 MP."""
         result = self._post_file(
-            "/v1/vision/document", image, "image/jpeg", {"format": format}
+            "/v1/vision/document",
+            image,
+            "image/jpeg",
+            _options(format=format, correct=correct),
         )
         if out and result.get("corrected"):
             Path(out).write_bytes(base64.b64decode(result["corrected"]["data_base64"]))
@@ -197,8 +290,14 @@ class SidecarClient:
         preset: str | None = None,
         parameters: dict | None = None,
         format: str = "png",
+        overrides: dict | None = None,
     ) -> dict:
         """Reshape/restyle the faces in a photo.
+
+        Settings layer as the phone documents: `preset`, then `parameters`
+        (a full face-parameters object, which *replaces* the preset), then
+        `overrides` — per-field query values such as `{"eye_size": 0.5}`
+        applied on top of both.
 
         A photo with no face is a normal outcome, not an error — the result
         comes back untouched with `faces: 0`.
@@ -211,7 +310,11 @@ class SidecarClient:
         if parameters:
             body["parameters"] = parameters
         result = self._check(
-            self._client.post("/v1/face/transform", json=body, params={"format": format})
+            self._client.post(
+                "/v1/face/transform",
+                json=body,
+                params=_options(**{**(overrides or {}), "format": format}),
+            )
         )
         if out:
             Path(out).write_bytes(base64.b64decode(result["result"]["data_base64"]))
@@ -229,8 +332,16 @@ class SidecarClient:
         out: str | Path | None = None,
         preset: str | None = None,
         parameters: dict | None = None,
+        overrides: dict | None = None,
     ) -> bytes:
-        """Apply the voice changer to a clip; returns the WAV bytes."""
+        """Apply the voice changer to a clip; returns the WAV bytes.
+
+        Settings layer as the phone documents: `preset`, then `parameters`
+        (a full voice-parameters object, which *replaces* the preset), then
+        `overrides` — per-field query values such as `{"pitch_cents": -200}`
+        applied on top of both, so `preset="deep", overrides={...}` tweaks a
+        preset without losing it.
+        """
         body: dict[str, Any] = {
             "audio_base64": base64.b64encode(Path(audio).read_bytes()).decode()
         }
@@ -238,7 +349,11 @@ class SidecarClient:
             body["preset"] = preset
         if parameters:
             body["parameters"] = parameters
-        result = self._post_json("/v1/voice/transform", body)
+        result = self._check(
+            self._client.post(
+                "/v1/voice/transform", json=body, params=_options(**(overrides or {}))
+            )
+        )
         wav = base64.b64decode(result["data_base64"])
         if out:
             Path(out).write_bytes(wav)
@@ -396,14 +511,21 @@ class SidecarClient:
         """OpenAI-style model list; contains `apple-fm` when the LLM is available."""
         return self._get("/v1/models")["data"]
 
-    def chat(self, prompt: str, system: str | None = None, max_tokens: int | None = None) -> str:
+    def chat(
+        self, prompt: str, system: str | None = None, max_tokens: int | None = None
+    ) -> ChatAnswer:
+        """The answer text — a `str`, with `.finish_reason` (`"length"` means
+        it was cut off at `max_tokens`) and `.usage` attached."""
         messages = ([{"role": "system", "content": system}] if system else []) + [
             {"role": "user", "content": prompt}
         ]
         result = self._post_json(
-            "/v1/chat/completions", {"messages": messages, "max_tokens": max_tokens}
+            "/v1/chat/completions", _options(messages=messages, max_tokens=max_tokens)
         )
-        return result["choices"][0]["message"]["content"]
+        choice = result["choices"][0]
+        return ChatAnswer(
+            choice["message"]["content"], choice.get("finish_reason"), result.get("usage")
+        )
 
     def chat_stream(self, prompt: str, system: str | None = None) -> Iterator[str]:
         """Yields text deltas. Also works with the official OpenAI SDK:
@@ -435,8 +557,20 @@ class SidecarClient:
 
     # ----------------------------------------------------------------- audio
 
-    def speak(self, text: str, out: str | Path, voice: str | None = None) -> Path:
-        result = self._post_json("/v1/speech/speak", {"text": text, "voice": voice})
+    def speak(
+        self,
+        text: str,
+        out: str | Path,
+        voice: str | None = None,
+        rate: float | None = None,
+        pitch: float | None = None,
+    ) -> Path:
+        """`rate`: speaking rate 0–1 (phone default ≈ 0.5). `pitch`: multiplier
+        0.5–2 (default 1). The phone clamps both."""
+        result = self._post_json(
+            "/v1/speech/speak",
+            _options(text=text, voice=voice, rate=rate, pitch=pitch),
+        )
         out_path = Path(out)
         out_path.write_bytes(base64.b64decode(result["data_base64"]))
         return out_path
@@ -444,17 +578,31 @@ class SidecarClient:
     def voices(self) -> list[dict]:
         return self._get("/v1/speech/voices")["voices"]
 
-    def transcribe(self, audio: str | Path, locale: str = "en-US") -> dict:
+    def transcribe(
+        self, audio: str | Path, locale: str = "en-US", download: bool | None = None
+    ) -> dict:
+        """`download=True` lets the phone fetch a missing locale model first
+        (can take minutes); without it a missing model answers 503."""
         return self._post_file(
-            "/v1/speech/transcribe", audio, "audio/wav", {"locale": locale}
+            "/v1/speech/transcribe",
+            audio,
+            "audio/wav",
+            _options(locale=locale, download=download),
         )
 
     def transcribe_locales(self) -> dict:
         """`{"supported": [...], "installed": [...]}` transcription language models."""
         return self._get("/v1/speech/transcribe/locales")
 
-    def classify_sound(self, audio: str | Path) -> dict:
-        return self._post_file("/v1/sound/classify", audio, "audio/wav")
+    def classify_sound(
+        self, audio: str | Path, window: float | None = None, top_k: int | None = None
+    ) -> dict:
+        """`window`: seconds per analysis window, 0.5–15 (phone default 1.5,
+        50% overlap). `top_k`: labels per window and in `top`, 1–20 (default 5).
+        The phone clamps both."""
+        return self._post_file(
+            "/v1/sound/classify", audio, "audio/wav", _options(window=window, top_k=top_k)
+        )
 
     def sound_labels(self) -> list[str]:
         """All ~300 class labels the sound classifier can emit."""

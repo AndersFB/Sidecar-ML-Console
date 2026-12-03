@@ -1,0 +1,188 @@
+"""Offline tests for client.py — no phone, no extra packages.
+
+    python -m unittest test_client        # from examples/python/
+
+Every request goes to an `httpx.MockTransport` that records it and answers
+with a canned body, so these pin what goes on the wire (query vs JSON field)
+for each option.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import httpx
+from loguru import logger
+
+from client import ChatAnswer, SidecarClient, entity_text
+
+logger.disable("client")
+
+WAV = base64.b64encode(b"RIFF").decode()
+ENVELOPE = {"content_type": "audio/wav", "data_base64": WAV}
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        if path == "/v1/chat/completions":
+            return httpx.Response(200, json={
+                "choices": [{"index": 0, "finish_reason": "length",
+                             "message": {"role": "assistant", "content": "Hi there"}}],
+                "usage": {"prompt_tokens": 2, "completion_tokens": 2,
+                          "total_tokens": 4, "estimated": True},
+            })
+        if path == "/v1/face/transform":
+            return httpx.Response(200, json={"faces": 1, "result": {
+                "content_type": "image/png", "data_base64": WAV}})
+        if path == "/v1/vision/document":
+            return httpx.Response(200, json={"detected": True})
+        return httpx.Response(200, json={**ENVELOPE, "text": ""})
+
+    @property
+    def last(self) -> httpx.Request:
+        return self.requests[-1]
+
+    @property
+    def query(self) -> dict:
+        return dict(self.last.url.params)
+
+    @property
+    def body(self) -> dict:
+        return json.loads(self.last.content)
+
+
+class ClientOptionsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.recorder = Recorder()
+        self.phone = SidecarClient("http://phone.test")
+        self.phone._client = httpx.Client(
+            base_url="http://phone.test", transport=httpx.MockTransport(self.recorder)
+        )
+        self.tmp = tempfile.TemporaryDirectory()
+        self.media = Path(self.tmp.name) / "in.bin"
+        self.media.write_bytes(b"\x89PNG fake")
+        self.out = Path(self.tmp.name) / "out.bin"
+
+    def tearDown(self) -> None:
+        self.phone.close()
+        self.tmp.cleanup()
+
+    # Unset options must not be sent, so the phone's own defaults apply.
+    def test_defaults_send_no_new_options(self) -> None:
+        self.phone.ocr(self.media)
+        self.assertEqual(self.recorder.query, {})
+        self.phone.barcodes(self.media)
+        self.assertEqual(self.recorder.query, {})
+        self.phone.classify_sound(self.media)
+        self.assertEqual(self.recorder.query, {})
+        self.phone.remove_background(self.media, self.out)
+        self.assertEqual(self.recorder.query, {})
+        self.phone.transcribe(self.media)
+        self.assertEqual(self.recorder.query, {"locale": "en-US"})
+        self.phone.scan_document(self.media)
+        self.assertEqual(self.recorder.query, {"format": "png"})
+        self.phone.speak("hi", self.out)
+        self.assertEqual(self.recorder.body, {"text": "hi"})
+
+    def test_ocr_level_and_correction_are_query(self) -> None:
+        self.phone.ocr(self.media, level="fast", correction=False)
+        self.assertEqual(self.recorder.query, {"level": "fast", "correction": "false"})
+
+    def test_barcode_symbologies_accept_a_list_or_a_string(self) -> None:
+        self.phone.barcodes(self.media, symbologies=["qr", "ean13"])
+        self.assertEqual(self.recorder.query, {"symbologies": "qr,ean13"})
+        self.phone.barcodes(self.media, symbologies="code128")
+        self.assertEqual(self.recorder.query, {"symbologies": "code128"})
+
+    def test_sound_window_and_top_k_are_query(self) -> None:
+        self.phone.classify_sound(self.media, window=2.5, top_k=3)
+        self.assertEqual(self.recorder.query, {"window": "2.5", "top_k": "3"})
+
+    def test_speak_rate_and_pitch_are_json_fields(self) -> None:
+        self.phone.speak("hi", self.out, rate=0.3, pitch=1.5)
+        self.assertEqual(self.recorder.body, {"text": "hi", "rate": 0.3, "pitch": 1.5})
+        self.assertEqual(self.recorder.query, {})
+
+    def test_transcribe_download_is_query(self) -> None:
+        self.phone.transcribe(self.media, locale="da", download=True)
+        self.assertEqual(self.recorder.query, {"locale": "da", "download": "true"})
+
+    def test_document_correct_is_query(self) -> None:
+        self.phone.scan_document(self.media, correct=False)
+        self.assertEqual(self.recorder.query, {"format": "png", "correct": "false"})
+
+    def test_background_mode_and_crop_are_query(self) -> None:
+        self.phone.remove_background(self.media, self.out, mode="mask", crop=True)
+        self.assertEqual(self.recorder.query, {"mode": "mask", "crop": "true"})
+
+    def test_voice_transform_parameters_and_overrides(self) -> None:
+        self.phone.voice_transform(
+            self.media, preset="giant",
+            parameters={"reverb_preset": "cathedral"}, overrides={"pitch_cents": -200},
+        )
+        self.assertEqual(self.recorder.body["preset"], "giant")
+        self.assertEqual(self.recorder.body["parameters"], {"reverb_preset": "cathedral"})
+        self.assertEqual(self.recorder.query, {"pitch_cents": "-200"})
+
+    def test_face_transform_parameters_and_overrides(self) -> None:
+        self.phone.face_transform(
+            self.media, parameters={"mask_feather": 0.4}, overrides={"eye_size": 0.5},
+        )
+        self.assertEqual(self.recorder.body["parameters"], {"mask_feather": 0.4})
+        self.assertEqual(self.recorder.query, {"eye_size": "0.5", "format": "png"})
+
+    def test_chat_returns_a_str_carrying_finish_reason(self) -> None:
+        answer = self.phone.chat("hello", max_tokens=2)
+        self.assertIsInstance(answer, str)
+        self.assertIsInstance(answer, ChatAnswer)
+        self.assertEqual(answer, "Hi there")
+        self.assertEqual(answer.upper(), "HI THERE")
+        self.assertEqual(answer.finish_reason, "length")
+        self.assertEqual(answer.usage["total_tokens"], 4)
+        self.assertEqual(self.recorder.body["max_tokens"], 2)
+
+    def test_chat_omits_an_unset_max_tokens(self) -> None:
+        self.phone.chat("hello")
+        self.assertNotIn("max_tokens", self.recorder.body)
+
+
+class EntityTextTest(unittest.TestCase):
+    def test_ascii(self) -> None:
+        text = "I loved Copenhagen last summer."
+        self.assertEqual(entity_text(text, {"start": 8, "end": 18}), "Copenhagen")
+
+    def test_emoji_before_the_entity_counts_as_two_units(self) -> None:
+        text = "😀 Anders went to Paris"
+        # 😀 is one code point but two UTF-16 units, so Python indices drift.
+        self.assertEqual(entity_text(text, {"start": 3, "end": 9}), "Anders")
+        self.assertEqual(entity_text(text, {"start": 18, "end": 23}), "Paris")
+        self.assertNotEqual(text[3:9], "Anders")
+
+    def test_flag_counts_as_four_units(self) -> None:
+        text = "🇩🇰 Aarhus"
+        self.assertEqual(entity_text(text, {"start": 5, "end": 11}), "Aarhus")
+
+    def test_combining_characters_stay_attached(self) -> None:
+        text = "René met Zoë in Malmö"
+        self.assertEqual(entity_text(text, {"start": 0, "end": 5}), "René")
+        self.assertEqual(entity_text(text, {"start": 10, "end": 14}), "Zoë")
+        self.assertEqual(entity_text(text, {"start": 18, "end": 24}), "Malmö")
+
+    def test_out_of_range_and_split_surrogates_raise(self) -> None:
+        with self.assertRaises(ValueError):
+            entity_text("abc", {"start": 1, "end": 9})
+        with self.assertRaises(ValueError):
+            entity_text("😀x", {"start": 1, "end": 3})
+
+
+if __name__ == "__main__":
+    unittest.main()

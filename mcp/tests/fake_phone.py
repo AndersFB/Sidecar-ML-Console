@@ -8,6 +8,8 @@ availability the tests can flip.
 from __future__ import annotations
 
 import base64
+import json
+import math
 
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -115,16 +117,58 @@ def _error(status: int, code: str, message: str, type_: str = "invalid_request_e
 
 async def _record(request: Request) -> bytes:
     body = await request.body()
-    state.received.append(
-        {
-            "path": request.url.path,
-            "content_type": request.headers.get("content-type"),
-            "query": dict(request.query_params),
-            "bytes": len(body),
-            "authorization": request.headers.get("authorization"),
-        }
-    )
+    entry = {
+        "path": request.url.path,
+        "content_type": request.headers.get("content-type"),
+        "query": dict(request.query_params),
+        "bytes": len(body),
+        "authorization": request.headers.get("authorization"),
+    }
+    if (entry["content_type"] or "").startswith("application/json"):
+        entry["body"] = json.loads(body)
+    state.received.append(entry)
     return body
+
+
+BOOLEANS = {"1": True, "true": True, "yes": True, "0": False, "false": False, "no": False}
+SYMBOLOGIES = {"qr", "aztec", "code128", "code39", "code93", "ean13", "ean8", "pdf417",
+               "datamatrix", "upce", "itf14", "codabar", "microqr"}
+
+
+def _check_query(request: Request, *, booleans=(), numbers=(), choices=None):
+    """The phone's documented query validation: a non-boolean / non-number
+    value, or an option outside its listed choices, answers 400."""
+    query = request.query_params
+    for name in booleans:
+        if name in query and query[name].lower() not in BOOLEANS:
+            return _error(400, "bad_request", f"'{name}' must be a boolean.")
+    for name in numbers:
+        if name in query:
+            try:
+                value = float(query[name])
+            except ValueError:
+                value = float("nan")
+            if not math.isfinite(value):
+                return _error(400, "bad_request", f"'{name}' must be a number.")
+    for name, allowed in (choices or {}).items():
+        if name in query and query[name] not in allowed:
+            return _error(400, "bad_request", f"'{name}' must be one of {sorted(allowed)}.")
+    return None
+
+
+def _check_parameters(body: dict, *, presets: dict | None = None, styles=None):
+    """`parameters` must be an object; named presets/styles must exist."""
+    parameters = body.get("parameters")
+    if parameters is None:
+        return None
+    if not isinstance(parameters, dict):
+        return _error(400, "bad_request", "'parameters' must be an object.")
+    for key, valid in (presets or {}).items():
+        if key in parameters and parameters[key] not in valid:
+            return _error(400, "bad_request", f"Unknown {key} '{parameters[key]}'.")
+    if styles is not None and parameters.get("style") not in (None, *styles):
+        return _error(400, "bad_request", f"Unknown style '{parameters['style']}'.")
+    return None
 
 
 def _guard(route: str):
@@ -166,6 +210,9 @@ async def capabilities(request: Request):
 async def ocr(request: Request):
     if (blocked := _guard("POST /v1/vision/ocr")) is not None:
         return blocked
+    if (bad := _check_query(request, booleans=["correction"],
+                            choices={"level": {"accurate", "fast"}})) is not None:
+        return bad
     await _record(request)
     return JSONResponse({
         "image": {"width": 100, "height": 50},
@@ -176,6 +223,10 @@ async def ocr(request: Request):
 
 
 async def barcodes(request: Request):
+    names = [n.strip() for n in request.query_params.get("symbologies", "").split(",")]
+    unknown = sorted({n for n in names if n} - SYMBOLOGIES)
+    if unknown:
+        return _error(400, "bad_request", f"Unknown symbologies {unknown}.")
     await _record(request)
     return JSONResponse({"image": {"width": 100, "height": 50},
                          "barcodes": [{"symbology": "qr", "payload": "https://example.com",
@@ -203,6 +254,9 @@ async def similarity(request: Request):
 
 
 async def subject_mask(request: Request):
+    if (bad := _check_query(request, booleans=["crop"],
+                            choices={"mode": {"cutout", "mask"}})) is not None:
+        return bad
     await _record(request)
     return JSONResponse(_envelope(PNG, "image/png", width=1, height=1))
 
@@ -238,12 +292,16 @@ async def hand_pose(request: Request):
 
 
 async def document(request: Request):
+    if (bad := _check_query(request, booleans=["correct"],
+                            choices={"format": {"png", "jpeg", "jpg"}})) is not None:
+        return bad
     await _record(request)
+    corrected = BOOLEANS[request.query_params.get("correct", "true").lower()]
     return JSONResponse({
         "detected": True, "confidence": 0.88,
         "image": {"width": 100, "height": 50},
         "quad_px": [{"x": 0, "y": 0}, {"x": 10, "y": 0}, {"x": 10, "y": 10}, {"x": 0, "y": 10}],
-        "corrected": _envelope(PNG, "image/png", width=1, height=1),
+        **({"corrected": _envelope(PNG, "image/png", width=1, height=1)} if corrected else {}),
     })
 
 
@@ -292,7 +350,18 @@ async def voice_presets(request: Request):
 
 
 async def voice_transform(request: Request):
+    if (bad := _check_query(request, numbers=["pitch_cents", "rate", "brightness", "throat",
+                                              "distortion", "reverb", "gain_db"])) is not None:
+        return bad
     await _record(request)
+    body = state.received[-1].get("body")
+    if body is not None:
+        if not body.get("audio_base64"):
+            return _error(400, "bad_request", "JSON body must contain valid 'audio_base64'.")
+        if (bad := _check_parameters(body, presets={
+                "reverb_preset": VOICE_PRESETS["reverb_presets"],
+                "distortion_preset": VOICE_PRESETS["distortion_presets"]})) is not None:
+            return bad
     return JSONResponse(_envelope(WAV, "audio/wav", duration_s=1.5, sample_rate=44100))
 
 
@@ -309,6 +378,10 @@ async def voice_respeak(request: Request):
     body = await request.json()
     if not body.get("audio_base64"):
         return _error(400, "bad_request", "JSON body must contain valid 'audio_base64'.")
+    if (bad := _check_parameters(body, presets={
+            "reverb_preset": VOICE_PRESETS["reverb_presets"],
+            "distortion_preset": VOICE_PRESETS["distortion_presets"]})) is not None:
+        return bad
     state.received.append({"path": request.url.path, "body": body})
     return JSONResponse(_envelope(
         WAV, "audio/wav", duration_s=2.9, sample_rate=22050, text="hello from the phone"
@@ -336,7 +409,15 @@ async def face_presets(request: Request):
 async def face_transform(request: Request):
     if (blocked := _guard("POST /v1/face/transform")) is not None:
         return blocked
+    if (bad := _check_query(request, booleans=["mask_to_face"])) is not None:
+        return bad
     await _record(request)
+    body = state.received[-1].get("body")
+    if body is not None:
+        if not body.get("image_base64"):
+            return _error(400, "bad_request", "JSON body must contain valid 'image_base64'.")
+        if (bad := _check_parameters(body, styles=FACE_PRESETS["styles"])) is not None:
+            return bad
     # `faces: 0` is the no-face-found case, which callers must not treat as an
     # error; the query flag lets a test drive it.
     faces = 0 if request.query_params.get("preset") == "noface" else 1
@@ -351,6 +432,9 @@ async def speak(request: Request):
     body = await request.json()
     if not body.get("text"):
         return _error(400, "bad_request", "Invalid JSON body: missing key 'text'")
+    for name in ("rate", "pitch"):
+        if name in body and not isinstance(body[name], (int, float)):
+            return _error(400, "bad_request", f"Invalid JSON body: '{name}' must be a number")
     state.received.append({"path": request.url.path, "body": body})
     return JSONResponse(_envelope(WAV, "audio/wav", duration_s=0.0, sample_rate=44100))
 
@@ -363,6 +447,8 @@ async def voices(request: Request):
 
 
 async def transcribe(request: Request):
+    if (bad := _check_query(request, booleans=["download"])) is not None:
+        return bad
     await _record(request)
     return JSONResponse({"locale": "en-US", "text": "hello there",
                          "segments": [{"start_s": 0.0, "end_s": 1.0, "text": "hello there"}]})
@@ -411,6 +497,8 @@ async def nlp_similarity(request: Request):
 async def sound_classify(request: Request):
     if (blocked := _guard("POST /v1/sound/classify")) is not None:
         return blocked
+    if (bad := _check_query(request, numbers=["window", "top_k"])) is not None:
+        return bad
     await _record(request)
     return JSONResponse({"duration_s": 3.0,
                          "top": [{"label": "dog", "confidence": 0.7}],
@@ -441,7 +529,10 @@ async def chat_completions(request: Request):
     state.received.append({"path": request.url.path, "body": body})
     return JSONResponse({
         "id": "chatcmpl-1", "object": "chat.completion", "created": 0, "model": "apple-fm",
-        "choices": [{"index": 0, "finish_reason": "stop",
+        # `length` when the answer used the whole max_tokens budget; the
+        # fake's answer is 5 tokens, so a cap at or below that cuts it off.
+        "choices": [{"index": 0,
+                     "finish_reason": "length" if body.get("max_tokens", 99) <= 5 else "stop",
                      "message": {"role": "assistant", "content": "Hi from the phone."}}],
         "usage": {"prompt_tokens": 4, "completion_tokens": 5, "total_tokens": 9,
                   "estimated": True},

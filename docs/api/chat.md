@@ -163,5 +163,6 @@ Streaming works with schemas too, but the JSON arrives as **one** delta when it 
 | `429 busy` | The model is busy or rate-limiting — retry after the `Retry-After` seconds (5) |
 | `503 capability_unavailable` | No usable Apple Intelligence on this device (`message` says why) |
 
-**Python:** `phone.chat("Prompt", system=None, max_tokens=None)` ·
+**Python:** `phone.chat("Prompt", system=None, max_tokens=None)` — a `str`
+carrying `.finish_reason` and `.usage` ·
 `for delta in phone.chat_stream("Prompt"): print(delta, end="")`

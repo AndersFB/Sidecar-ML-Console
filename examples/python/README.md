@@ -45,6 +45,9 @@ If you enabled auth in the app's Settings, pass the token:
 `SidecarClient(url, token="…")`, `--token`/`SIDECAR_TOKEN` for the CLIs,
 or `api_key="<token>"` with the OpenAI SDK.
 
+Offline tests for the client and the proxy (no phone needed, no extra packages):
+`python -m unittest test_client test_proxy`.
+
 `client.py` logs every request through loguru; silence it from your own code
 with `from loguru import logger; logger.disable("client")`.
 

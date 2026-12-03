@@ -136,9 +136,11 @@ class Connection:
             raise self._unreachable(exc) from exc
         return self._check(response)
 
-    async def post_json(self, path: str, body: dict) -> Any:
+    async def post_json(self, path: str, body: dict, params: dict | None = None) -> Any:
         try:
-            response = await self._client.post(path, json=_clean(body))
+            response = await self._client.post(
+                path, json=_clean(body), params=_clean(params)
+            )
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
         return self._check(response)
