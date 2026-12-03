@@ -12,7 +12,7 @@ Shazam — and the Apple Intelligence LLM behind an **OpenAI-compatible**
 
 ```
 ┌─ iPhone: "Sidecar ML" app ────────────────────────────┐
-│  HTTP server · 12 on-device capabilities · Bonjour    │
+│  HTTP server · 14 on-device capabilities · Bonjour    │
 └──────────────── http://<phone-ip>:8080 ───────────────┘
         ▲ REST + SSE (curl · Python · OpenAI SDK)
         ▲ React web console (this repo)
