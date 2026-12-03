@@ -28,15 +28,16 @@ def register(mcp: FastMCP) -> None:
 
         Args:
             text: The text to analyse.
-            features: Subset of ["language", "sentiment", "entities", "tokens"].
+            features: Subset of ["language", "sentiment", "entities", "tokens"]
+                (case-insensitive; an unknown name or an empty list is rejected).
                 Defaults to all four. Narrow it to keep the response small —
                 "tokens" returns a lemma and part of speech for every word.
         """
-        if features:
-            unknown = set(features) - VALID_FEATURES
-            if unknown:
+        if features is not None:
+            unknown = {f.lower() for f in features} - VALID_FEATURES
+            if unknown or not features:
                 raise ToolError(
-                    f"Unknown features {sorted(unknown)}. Valid: {sorted(VALID_FEATURES)}."
+                    f"Unknown or empty features {sorted(unknown)}. Valid: {sorted(VALID_FEATURES)}."
                 )
         phone = get_connection()
         await phone.require(ROUTES["analyze_text"])
@@ -52,8 +53,9 @@ def register(mcp: FastMCP) -> None:
         are not useful as text. Pass save_path to write them all to disk as JSON.
 
         Args:
-            texts: One or more strings to embed, at most 256 per call (the phone
-                answers 400 above that; split a larger batch).
+            texts: One or more strings to embed, at most 256 per call, each at most
+                10 000 characters (the phone answers 400 above either; split a
+                larger batch).
             save_path: Optional path to write the full embeddings as JSON.
         """
         if not texts:
@@ -81,8 +83,8 @@ def register(mcp: FastMCP) -> None:
         Returns cosine similarity (higher is closer) and distance (lower is closer).
 
         Args:
-            text_a: First text.
-            text_b: Text to compare against.
+            text_a: First text, at most 10 000 characters.
+            text_b: Text to compare against, at most 10 000 characters.
         """
         phone = get_connection()
         await phone.require(ROUTES["compare_texts"])
@@ -108,7 +110,7 @@ def register(mcp: FastMCP) -> None:
             texts: A batch of strings to translate (up to 100). Use instead of text.
             source: Source language code. Omit to auto-detect per text; when all
                 texts clearly share one language, a pair that is not downloaded
-                fails at once.
+                fails at once. An empty or whitespace-only value counts as omitted.
         """
         if not text and not texts:
             raise ToolError("Pass either text or texts.")
@@ -134,7 +136,7 @@ def register(mcp: FastMCP) -> None:
         Args:
             target: Pass a target language to also get pair_status —
                 "installed", "supported" (needs download) or "unsupported".
-            source: Source language for the pair check. Only meaningful with target.
+            source: Source language for the pair check. Only meaningful with target; empty counts as none.
         """
         phone = get_connection()
         await phone.require(ROUTES["list_translation_languages"])

@@ -14,7 +14,7 @@ need.
 | Body field | Type | Notes |
 |---|---|---|
 | `text` | string, **required** | Must not be empty |
-| `features` | array | Subset of `["language", "sentiment", "entities", "tokens"]`; default all. Only requested features appear in the response |
+| `features` | array | Subset of `["language", "sentiment", "entities", "tokens"]` (names are case-insensitive); default all. Only requested features appear in the response. An unknown name or an empty list → `400` listing the valid names |
 
 ```bash
 curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
@@ -44,8 +44,9 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
 - `language` is the dominant language (BCP-47 language code), omitted when
   undetectable; `language_hypotheses` lists up to 3 candidates with
   confidence, sorted descending.
-- `sentiment` scores the first paragraph from −1 (negative) to 1 (positive);
-  omitted when no score is available.
+- `sentiment` scores the text from −1 (negative) to 1 (positive) as the
+  length-weighted average over all paragraphs; omitted when no score is
+  available.
 - `entities` finds people, places and organizations (`type`: `person`,
   `place`, `organization`) with **UTF-16 code-unit offsets** into `text`
   (`start` inclusive, `end` exclusive) — the units JavaScript strings use,
@@ -67,7 +68,7 @@ Sentence embeddings for semantic search.
 | Body field | Type | Notes |
 |---|---|---|
 | `text` | string | One text — or use `texts` |
-| `texts` | array of strings | Batch, at most 256 texts per request |
+| `texts` | array of strings | Batch, at most 256 texts per request; each text at most 10 000 characters |
 
 ```bash
 curl http://PHONE:8080/v1/nlp/embed -H 'Content-Type: application/json' \
@@ -83,10 +84,13 @@ from all texts joined (falling back to English), so batch texts of the same
 language. Embeddings from the same model/language are mutually comparable.
 
 Errors: `501 not_implemented` when the device has no sentence-embedding model
-for the detected language; `400` when a text cannot be embedded, or when
+for the detected language; `400` when a text cannot be embedded, when
 `texts` has more than 256 items (checked before any work; the message names
-the limit, e.g. `'texts' has 300 items; the limit is 256.`). Split a larger
-batch into several requests.
+the limit, e.g. `'texts' has 300 items; the limit is 256.`), or when a text
+has more than 10 000 characters (the message names the field, e.g.
+`'texts[3]' has 12000 characters; the limit is 10000.`). A text is also
+rejected above 40 000 UTF-16 units, which only matters for text built from
+long combining or emoji sequences. Split a larger batch into several requests.
 
 **Python:** `phone.embed_text("hello world", "hi earth")`
 
@@ -96,8 +100,8 @@ Semantic distance between two texts, computed on their sentence embeddings.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `text_a` | string, **required** | First text |
-| `text_b` | string, **required** | Second text |
+| `text_a` | string, **required** | First text, at most 10 000 characters |
+| `text_b` | string, **required** | Second text, at most 10 000 characters |
 
 ```bash
 curl http://PHONE:8080/v1/nlp/similarity -H 'Content-Type: application/json' -d '{
@@ -112,5 +116,8 @@ curl http://PHONE:8080/v1/nlp/similarity -H 'Content-Type: application/json' -d 
 `distance` is Euclidean (lower = closer); `cosine` is cosine similarity
 (higher = closer, omitted for zero-magnitude vectors). Both rounded to three
 decimals.
+
+A longer text → `400 bad_request` naming the field, e.g.
+`'text_a' has 12000 characters; the limit is 10000.`
 
 **Python:** `phone.text_similarity("cat", "kitten")`

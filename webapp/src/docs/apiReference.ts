@@ -305,8 +305,8 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/images/generations',
         summary: 'Generate 1–4 images from a prompt (OpenAI images response shape).',
         params: [
-          { name: 'prompt', note: 'required' },
-          { name: 'n', note: '1–4, default 1' },
+          { name: 'prompt', note: 'required; blank → 400' },
+          { name: 'n', note: '1–4, default 1; outside that range → 400 (not clamped)' },
           { name: 'style', note: 'animation | illustration | sketch (see /v1/images/styles)' },
         ],
         response: '{ "created": 1730000000, "data": [{ "b64_json": "…" }] }',
@@ -329,8 +329,8 @@ export const API_REFERENCE: EndpointGroup[] = [
           'Restyle a photo of a person — an illustrated or animated version of them. The generative counterpart to /v1/face/transform, which instead edits the real photograph.',
         params: [
           { name: 'image_base64', note: 'required' },
-          { name: 'prompt', note: 'optional text concept layered on top of the photo' },
-          { name: 'n', note: '1–4, default 1' },
+          { name: 'prompt', note: 'optional text concept layered on top of the photo; blank counts as none' },
+          { name: 'n', note: '1–4, default 1; outside that range → 400 (not clamped)' },
           { name: 'style', note: 'see /v1/images/styles' },
         ],
         response: '{ "created": 1730000000, "data": [{ "b64_json": "…" }] }',
@@ -490,7 +490,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'GET',
         path: '/v1/translation/languages',
         summary: 'Supported languages; add ?source=en&target=de to check one pair.',
-        params: [{ name: 'source, target', note: 'optional pair check → pair_status: installed | supported | unsupported (target alone: never installed)' }],
+        params: [{ name: 'source, target', note: 'optional pair check → pair_status: installed | supported | unsupported (target alone: never installed); an empty source means none' }],
         response: '{ "languages": ["en", "de", …], "pair_status": "installed" }',
         curl: "curl '{{BASE}}/v1/translation/languages?source=en&target=de'",
         python: 'phone.translation_languages(source="en", target="de")',
@@ -501,7 +501,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Translate one text or a batch.',
         params: [
           { name: 'text | texts', note: 'single string or array' },
-          { name: 'source', note: 'optional — auto-detected per text when omitted; if all texts share one language, a pair not downloaded is 503 at once' },
+          { name: 'source', note: 'optional — auto-detected per text when omitted or empty; if all texts share one language, a pair not downloaded is 503 at once' },
           { name: 'target', note: 'required' },
         ],
         response: '{ "translations": [{ "text": "Guten Morgen" }] }',
@@ -520,7 +520,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Language detection, sentiment, named entities and tokens in one call.',
         params: [
           { name: 'text', note: 'required' },
-          { name: 'features', note: 'subset of ["language", "sentiment", "entities", "tokens"]; default all' },
+          { name: 'features', note: 'subset of ["language", "sentiment", "entities", "tokens"]; default all; case-insensitive, an unknown name or empty list → 400' },
           { name: 'entities start / end', note: 'UTF-16 offsets (what JavaScript slice() indexes by)' },
         ],
         response:
@@ -533,7 +533,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/nlp/embed',
         summary: 'Sentence embeddings for semantic search.',
-        params: [{ name: 'text | texts', note: 'one string or an array of at most 256 strings' }],
+        params: [{ name: 'text | texts', note: 'one string or an array of at most 256 strings, each up to 10 000 characters (longer → 400)' }],
         response: '{ "embeddings": [[0.01, …]], "dimension": 512, "language": "en" }',
         curl:
           'curl {{BASE}}/v1/nlp/embed -H \'Content-Type: application/json\' -d \'{"texts": ["hello world"]}\'',
@@ -544,8 +544,8 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/nlp/similarity',
         summary: 'Semantic distance between two texts (lower distance = closer).',
         params: [
-          { name: 'text_a', note: 'first text' },
-          { name: 'text_b', note: 'second text' },
+          { name: 'text_a', note: 'first text, up to 10 000 characters' },
+          { name: 'text_b', note: 'second text, up to 10 000 characters' },
         ],
         response: '{ "distance": 0.42, "cosine": 0.81 }',
         curl:

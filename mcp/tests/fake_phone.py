@@ -389,6 +389,23 @@ async def document(request: Request):
     return JSONResponse(body)
 
 
+def _bad_n(body: dict):
+    n = body.get("n", 1)
+    if not isinstance(n, int) or not 1 <= n <= 4:
+        return _error(400, "bad_request", f"'n' must be between 1 and 4; got {n}.")
+    return None
+
+
+def _too_long(**texts):
+    for name, text in texts.items():
+        if isinstance(text, str) and len(text) > 10_000:
+            return _error(
+                400, "bad_request",
+                f"'{name}' has {len(text)} characters; the limit is 10000.",
+            )
+    return None
+
+
 def _generated(route: str, n: int) -> dict:
     body = canned(route)
     item = (body.get("data") or [{"b64_json": base64.b64encode(PNG).decode()}])[0]
@@ -400,6 +417,10 @@ async def images_generations(request: Request):
     if (blocked := _guard("POST /v1/images/generations")) is not None:
         return blocked
     body = await request.json()
+    if not str(body.get("prompt", "")).strip():
+        return _error(400, "bad_request", "'prompt' must not be empty.")
+    if (bad := _bad_n(body)) is not None:
+        return bad
     return JSONResponse(_generated("POST /v1/images/generations", int(body.get("n", 1))))
 
 
@@ -409,6 +430,8 @@ async def images_stylize(request: Request):
     body = await request.json()
     if not body.get("image_base64"):
         return _error(400, "bad_request", "'image_base64' is not valid base64.")
+    if (bad := _bad_n(body)) is not None:
+        return bad
     state.received.append({"path": request.url.path, "body": body})
     return JSONResponse(_generated("POST /v1/images/stylize", int(body.get("n", 1))))
 
@@ -541,6 +564,13 @@ async def translate(request: Request):
 
 async def nlp_analyze(request: Request):
     body = await request.json()
+    features = body.get("features")
+    if features is not None:
+        valid = {"language", "sentiment", "entities", "tokens"}
+        unknown = {str(f).lower() for f in features} - valid
+        if unknown or not features:
+            return _error(400, "bad_request",
+                          f"Unknown features; valid: {sorted(valid)}.")
     state.received.append({"path": request.url.path, "body": body})
     return JSONResponse(canned("POST /v1/nlp/analyze"))
 
@@ -548,6 +578,9 @@ async def nlp_analyze(request: Request):
 async def nlp_embed(request: Request):
     body = await request.json()
     texts = body.get("texts") or [body.get("text", "")]
+    for i, text in enumerate(texts):
+        if (bad := _too_long(**{f"texts[{i}]": text})) is not None:
+            return bad
     response = canned("POST /v1/nlp/embed")
     vector = response["embeddings"][0]
     response["embeddings"] = [list(vector) for _ in texts]
@@ -555,6 +588,9 @@ async def nlp_embed(request: Request):
 
 
 async def nlp_similarity(request: Request):
+    body = await request.json()
+    if (bad := _too_long(text_a=body.get("text_a"), text_b=body.get("text_b"))) is not None:
+        return bad
     return JSONResponse(canned("POST /v1/nlp/similarity"))
 
 
