@@ -67,6 +67,9 @@ except `GET /` and `GET /health` requires:
 Authorization: Bearer <token>
 ```
 
+The scheme is case-insensitive (`bearer` works too) and surrounding spaces in
+the token are ignored.
+
 Anything else answers `401` with a bearer challenge header and the usual
 error body:
 
@@ -91,7 +94,8 @@ Settings and dashboard show the no-token warning.
   1. The raw bytes as the request body with a matching content type
      (`Content-Type: image/jpeg`, `audio/wav`, `application/octet-stream`, …).
   2. A JSON body carrying the bytes in base64: `{"image_base64": "…"}` /
-     `{"audio_base64": "…"}`.
+     `{"audio_base64": "…"}`. A `data:…;base64,` prefix (a data URL) is
+     accepted and stripped; an empty string is a `400`.
 - **Image formats:** PNG, JPEG, HEIC, GIF, TIFF, WebP. EXIF orientation is
   applied server-side, so returned coordinates always refer to the upright
   image.
@@ -154,6 +158,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
 | 404 | `not_found` | Unknown path |
 | 405 | `method_not_allowed` | A known path with the wrong method. Sends `Allow` with the path's methods, e.g. `Allow: POST, OPTIONS`. Auth runs first, so without a valid token it is a 401 |
+| 408 | `request_timeout` | An upload over 1 MB (or a chunked one) stopped sending bytes for 15 s; send it again |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels (50 on routes that render a full-size result) |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds) |
 | 500 | `internal_error` | Unexpected failure |
