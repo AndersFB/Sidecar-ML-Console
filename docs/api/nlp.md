@@ -57,7 +57,8 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
   omitted when unknown. How rich these are depends on the device's installed
   language assets.
 
-**Python:** `phone.analyze_text("I loved Copenhagen last summer.")`
+**Python:** `phone.analyze_text("I loved Copenhagen last summer.")` ·
+`entity_text(text, entity)` (from `client.py`) does the UTF-16 slice for you
 
 ### `POST /v1/nlp/embed`
 

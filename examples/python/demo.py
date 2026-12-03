@@ -55,6 +55,29 @@ class SegQuality(str, Enum):
     accurate = "accurate"
 
 
+class OcrLevel(str, Enum):
+    accurate = "accurate"
+    fast = "fast"
+
+
+class MaskMode(str, Enum):
+    cutout = "cutout"
+    mask = "mask"
+
+
+def json_object(value: str | None) -> dict | None:
+    """Parse a `--parameters '{"…": …}'` flag."""
+    if value is None:
+        return None
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as error:
+        raise typer.BadParameter(f"not valid JSON: {error}") from error
+    if not isinstance(parsed, dict):
+        raise typer.BadParameter("must be a JSON object")
+    return parsed
+
+
 class ScanFormat(str, Enum):
     png = "png"
     jpeg = "jpeg"
@@ -131,7 +154,10 @@ def chat(
 ) -> None:
     """One-shot chat with the on-device LLM."""
     with phone() as p:
-        print(p.chat(prompt, system=system, max_tokens=max_tokens))
+        answer = p.chat(prompt, system=system, max_tokens=max_tokens)
+        print(answer)
+        if answer.finish_reason == "length":
+            logger.warning("the answer was cut off at --max-tokens")
 
 
 @app.command(name="chat-stream")
@@ -147,10 +173,23 @@ def chat_stream(prompt: str, system: str | None = typer.Option(None)) -> None:
 
 
 @app.command()
-def ocr(image: Path = IMAGE, languages: str | None = typer.Option(None, help="e.g. en-US,da")) -> None:
+def ocr(
+    image: Path = IMAGE,
+    languages: str | None = typer.Option(None, help="e.g. en-US,da"),
+    level: OcrLevel | None = typer.Option(None, help="accurate (default) | fast"),
+    correction: bool | None = typer.Option(
+        None, "--correction/--no-correction", help="Language-model correction (default on)"
+    ),
+) -> None:
     """Recognize text in an image."""
     with phone() as p:
-        print(p.ocr(image, languages=languages)["text"])
+        result = p.ocr(
+            image,
+            languages=languages,
+            level=level.value if level else None,
+            correction=correction,
+        )
+        print(result["text"])
 
 
 @app.command()
@@ -165,10 +204,13 @@ def classify(image: Path = IMAGE, top_k: int = typer.Option(10)) -> None:
 
 
 @app.command()
-def barcodes(image: Path = IMAGE) -> None:
+def barcodes(
+    image: Path = IMAGE,
+    symbologies: str | None = typer.Option(None, help="Filter, e.g. qr,ean13 (default: all)"),
+) -> None:
     """Detect QR/EAN/… codes."""
     with phone() as p:
-        dump(p.barcodes(image))
+        dump(p.barcodes(image, symbologies=symbologies))
 
 
 @app.command()
@@ -199,11 +241,16 @@ def document(
     format: ScanFormat = typer.Option(
         ScanFormat.png, help="Scan encoding — jpeg is typically 5-10x smaller"
     ),
+    correct: bool = typer.Option(
+        True, "--correct/--no-correct", help="--no-correct returns the corners only"
+    ),
 ) -> None:
     """Detect a document and save the perspective-corrected scan."""
     out = out or Path(f"corrected.{format.value}")
     with phone() as p:
-        result = p.scan_document(image, out, format=format.value)
+        result = p.scan_document(
+            image, out, format=format.value, correct=None if correct else False
+        )
         if result.pop("corrected", None):
             logger.success(f"saved corrected scan to {out}")
         dump(result)
@@ -221,10 +268,16 @@ def feature_print(image: Path = IMAGE) -> None:
 
 
 @app.command(name="remove-bg")
-def remove_bg(image: Path = IMAGE, out: Path = typer.Option(Path("cutout.png"))) -> None:
+def remove_bg(
+    image: Path = IMAGE,
+    out: Path = typer.Option(Path("cutout.png")),
+    mode: MaskMode = typer.Option(MaskMode.cutout, help="cutout | mask (white-on-black)"),
+    crop: bool = typer.Option(False, help="Crop the cutout to the subject"),
+) -> None:
     """Remove the background (subject cutout PNG)."""
     with phone() as p:
-        logger.success(f"saved {p.remove_background(image, out)}")
+        saved = p.remove_background(image, out, mode=mode.value, crop=crop or None)
+        logger.success(f"saved {saved}")
 
 
 @app.command(name="person-seg")
@@ -293,10 +346,15 @@ def face_transform(
     out: Path = typer.Option(Path("face.png")),
     preset: str | None = typer.Option(None, help="e.g. cartoon, beauty, anonymize"),
     format: str = typer.Option("png", help="png | jpeg"),
+    parameters: str | None = typer.Option(
+        None, help='Face parameters as JSON, e.g. \'{"eye_size": 0.5}\' (replaces the preset)'
+    ),
 ) -> None:
     """Reshape and restyle the faces in a photo."""
     with phone() as p:
-        result = p.face_transform(image, out=out, preset=preset, format=format)
+        result = p.face_transform(
+            image, out=out, preset=preset, format=format, parameters=json_object(parameters)
+        )
         if result["faces"] == 0:
             logger.warning("no face found — the image came back unchanged")
         logger.success(f"saved {out} ({result['faces']} face(s))")
@@ -334,11 +392,19 @@ def voice_transform(
     out: Path = typer.Option(Path("voice.wav")),
     preset: str | None = typer.Option(None, help="e.g. giant, robot, chipmunk"),
     pitch_cents: float | None = typer.Option(None, help="-2400…2400 (±1200 = an octave)"),
+    parameters: str | None = typer.Option(
+        None, help='Voice parameters as JSON, e.g. \'{"reverb_preset": "cathedral"}\' (replaces the preset)'
+    ),
 ) -> None:
     """Apply the voice changer to a clip."""
-    parameters = {"pitch_cents": pitch_cents} if pitch_cents is not None else None
+    # --pitch-cents is a query override, applied on top of the preset, so
+    # `--preset giant --pitch-cents -200` keeps the rest of "giant".
+    overrides = {"pitch_cents": pitch_cents} if pitch_cents is not None else None
     with phone() as p:
-        p.voice_transform(audio, out=out, preset=preset, parameters=parameters)
+        p.voice_transform(
+            audio, out=out, preset=preset,
+            parameters=json_object(parameters), overrides=overrides,
+        )
         logger.success(f"saved {out}")
 
 
@@ -453,10 +519,12 @@ def speak(
     text: str,
     out: Path = typer.Option(Path("speech.wav")),
     voice: str | None = typer.Option(None, help="Voice identifier or language code"),
+    rate: float | None = typer.Option(None, help="Speaking rate 0–1 (default ≈ 0.5)"),
+    pitch: float | None = typer.Option(None, help="Pitch multiplier 0.5–2 (default 1)"),
 ) -> None:
     """Text-to-speech, saved as WAV."""
     with phone() as p:
-        logger.success(f"saved {p.speak(text, out, voice=voice)}")
+        logger.success(f"saved {p.speak(text, out, voice=voice, rate=rate, pitch=pitch)}")
 
 
 @app.command()
@@ -468,10 +536,14 @@ def voices() -> None:
 
 
 @app.command()
-def transcribe(audio: Path = AUDIO, locale: str = typer.Option("en-US")) -> None:
+def transcribe(
+    audio: Path = AUDIO,
+    locale: str = typer.Option("en-US"),
+    download: bool = typer.Option(False, help="Fetch a missing locale model first"),
+) -> None:
     """On-device speech-to-text."""
     with phone() as p:
-        print(p.transcribe(audio, locale=locale)["text"])
+        print(p.transcribe(audio, locale=locale, download=download or None)["text"])
 
 
 @app.command()
@@ -482,10 +554,14 @@ def locales() -> None:
 
 
 @app.command()
-def sound(audio: Path = AUDIO) -> None:
+def sound(
+    audio: Path = AUDIO,
+    window: float | None = typer.Option(None, help="Window seconds, 0.5–15 (default 1.5)"),
+    top_k: int | None = typer.Option(None, help="Labels per window, 1–20 (default 5)"),
+) -> None:
     """Classify sound events."""
     with phone() as p:
-        top = p.classify_sound(audio)["top"]
+        top = p.classify_sound(audio, window=window, top_k=top_k)["top"]
         if not top:
             logger.info("no confident sound events in this clip")
         for item in top:

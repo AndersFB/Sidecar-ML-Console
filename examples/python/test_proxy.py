@@ -1,0 +1,95 @@
+"""Offline tests for fastapi_proxy.py's transform routes — no phone needed.
+
+    python -m unittest test_proxy        # from examples/python/
+
+The proxy's upstream client is swapped for an `httpx.MockTransport`, so these
+pin what the proxy forwards to the phone.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import unittest
+
+import httpx
+from fastapi.testclient import TestClient
+from loguru import logger
+
+import fastapi_proxy
+
+logger.disable("fastapi_proxy")
+
+WAV = base64.b64encode(b"RIFF").decode()
+
+
+class ProxyTransformTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.sent: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            self.sent.append(request)
+            if request.url.path == "/v1/face/transform":
+                return httpx.Response(200, json={"faces": 1, "result": {
+                    "content_type": "image/png", "data_base64": WAV}})
+            return httpx.Response(200, json={"content_type": "audio/wav", "data_base64": WAV})
+
+        self.original = fastapi_proxy.phone
+        fastapi_proxy.phone = httpx.AsyncClient(
+            base_url="http://phone.test", transport=httpx.MockTransport(handler)
+        )
+        self.client = TestClient(fastapi_proxy.app)  # no `with`: skip the lifespan
+
+    def tearDown(self) -> None:
+        fastapi_proxy.phone = self.original
+
+    def test_voice_transform_without_parameters_stays_a_raw_upload(self) -> None:
+        response = self.client.post(
+            "/v1/voice/transform?preset=giant",
+            files={"file": ("clip.wav", b"RIFFdata", "audio/wav")},
+        )
+        self.assertEqual(response.status_code, 200)
+        upstream = self.sent[-1]
+        self.assertEqual(upstream.headers["content-type"], "audio/wav")
+        self.assertEqual(upstream.content, b"RIFFdata")
+        self.assertEqual(dict(upstream.url.params), {"preset": "giant"})
+
+    def test_voice_transform_parameters_switch_to_the_json_body(self) -> None:
+        response = self.client.post(
+            "/v1/voice/transform?pitch_cents=-200",
+            files={"file": ("clip.wav", b"RIFFdata", "audio/wav")},
+            data={"parameters": json.dumps({"reverb_preset": "cathedral"})},
+        )
+        self.assertEqual(response.status_code, 200)
+        upstream = self.sent[-1]
+        body = json.loads(upstream.content)
+        self.assertEqual(body["parameters"], {"reverb_preset": "cathedral"})
+        self.assertEqual(base64.b64decode(body["audio_base64"]), b"RIFFdata")
+        self.assertEqual(dict(upstream.url.params), {"pitch_cents": "-200.0"})
+
+    def test_face_transform_parameters_switch_to_the_json_body(self) -> None:
+        response = self.client.post(
+            "/v1/face/transform?format=jpeg",
+            files={"file": ("p.png", b"\x89PNG", "image/png")},
+            data={"parameters": json.dumps({"mask_feather": 0.4})},
+        )
+        self.assertEqual(response.status_code, 200)
+        upstream = self.sent[-1]
+        body = json.loads(upstream.content)
+        self.assertEqual(body["parameters"], {"mask_feather": 0.4})
+        self.assertIn("image_base64", body)
+        self.assertEqual(dict(upstream.url.params), {"format": "jpeg"})
+
+    def test_bad_parameters_are_rejected_before_reaching_the_phone(self) -> None:
+        for bad in ("{not json", "[1, 2]"):
+            response = self.client.post(
+                "/v1/face/transform",
+                files={"file": ("p.png", b"\x89PNG", "image/png")},
+                data={"parameters": bad},
+            )
+            self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.sent, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

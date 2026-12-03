@@ -31,12 +31,13 @@ Set SIDECAR_TOKEN as well if auth is enabled in the app.
 from __future__ import annotations
 
 import base64
+import json
 import os
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
 import httpx
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
@@ -129,6 +130,23 @@ async def _post_upload(path: str, file: UploadFile, params: dict | None = None) 
     if response.is_error:
         _fail(response)
     return response.json()
+
+
+async def _post_transform(
+    path: str, file: UploadFile, field: str, parameters: str | None, params: dict
+) -> Any:
+    """Raw upload, or — when a `parameters` object is given — the JSON body
+    `{<field>: base64, "parameters": {…}}`, since only the JSON path carries
+    one. The query fields go along either way and override on top."""
+    if parameters is None:
+        return await _post_upload(path, file, params)
+    try:
+        parsed = json.loads(parameters)
+    except json.JSONDecodeError as error:
+        raise HTTPException(400, f"parameters is not valid JSON: {error}") from error
+    if not isinstance(parsed, dict):
+        raise HTTPException(400, "parameters must be a JSON object")
+    return await _post_json(path, {field: await _file_b64(file), "parameters": parsed}, params)
 
 
 def _raw(envelope: dict) -> Response:
@@ -543,12 +561,19 @@ async def face_transform(
     style: str | None = None,
     style_amount: float | None = None,
     mask_to_face: bool | None = None,
+    parameters: str | None = Form(
+        None,
+        description='Face parameters as a JSON object, e.g. {"mask_feather": 0.4}. '
+        "Replaces the preset; the query fields still override on top.",
+    ),
 ) -> Any:
     """Reshape and restyle the faces in a photo. `faces: 0` means no face was
     found and the image came back unchanged — not an error."""
-    return await _post_upload(
+    return await _post_transform(
         "/v1/face/transform",
         file,
+        "image_base64",
+        parameters,
         _params(
             preset=preset,
             format=format,
@@ -599,11 +624,18 @@ async def voice_transform(
     distortion: float | None = None,
     reverb: float | None = None,
     gain_db: float | None = None,
+    parameters: str | None = Form(
+        None,
+        description='Voice parameters as a JSON object, e.g. {"reverb_preset": "cathedral"}. '
+        "Replaces the preset; the query fields still override on top.",
+    ),
 ) -> Response:
     """Apply the voice changer to a clip; returns WAV bytes."""
-    envelope = await _post_upload(
+    envelope = await _post_transform(
         "/v1/voice/transform",
         file,
+        "audio_base64",
+        parameters,
         _params(
             preset=preset,
             pitch_cents=pitch_cents,
