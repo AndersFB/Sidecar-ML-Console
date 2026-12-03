@@ -254,6 +254,7 @@ class ChatStreamErrorTest(unittest.TestCase):
         expected = {
             "busy": 429,
             "timeout": 504,
+            "request_timeout": 408,
             "context_length_exceeded": 400,
             "content_filter": 400,
             "unsupported_language": 400,

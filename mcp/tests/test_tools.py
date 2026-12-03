@@ -290,6 +290,7 @@ def test_the_phones_504_timeout_reads_as_its_120_s_limit():
         (413, "image_too_large", "50 MP for face transform, document correction and background removal; 100 MP elsewhere"),
         (405, "method_not_allowed", "does not accept this HTTP method"),
         (403, "forbidden", "switched this off on the phone"),
+        (408, "request_timeout", "The upload to the phone stalled"),
     ],
 )
 def test_explain_gives_agents_an_actionable_reason(status, code, expected):

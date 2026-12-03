@@ -130,6 +130,8 @@ class Connection:
             )
         if code == "not_implemented":
             return f"Not available for this input: {message}"
+        if code == "request_timeout":
+            return f"The upload to the phone stalled (no data for 15 s); try again: {message}"
         if code == "timeout":
             return f"The phone stopped this request at its 120 s limit: {message}"
         return f"[{status} {code}] {message}"

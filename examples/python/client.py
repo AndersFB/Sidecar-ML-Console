@@ -99,6 +99,7 @@ ERROR_STATUS = {
     "not_implemented": 501,
     "capability_unavailable": 503,
     "timeout": 504,
+    "request_timeout": 408,
 }
 
 
