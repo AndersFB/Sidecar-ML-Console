@@ -13,6 +13,8 @@ export function ConnectionPanel() {
   const { baseUrl, token, status, health, error, recentUrls, setBaseUrl, setToken, connect } =
     useConnection();
   const [showToken, setShowToken] = useState(false);
+  // The token is a secret: masked by default, revealed only on request.
+  const [revealToken, setRevealToken] = useState(false);
   const style = STATUS_STYLE[status];
 
   const submit = (event: FormEvent) => {
@@ -33,6 +35,7 @@ export function ConnectionPanel() {
         <button
           type="button"
           onClick={() => setShowToken((value) => !value)}
+          aria-expanded={showToken}
           className="text-xs text-ink-3 hover:text-cyan-a"
         >
           {showToken ? 'hide token' : 'token'}
@@ -55,13 +58,30 @@ export function ConnectionPanel() {
       </datalist>
 
       {showToken && (
-        <input
-          className={`${inputClass} font-mono text-xs`}
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-          placeholder="Bearer token (only if auth is enabled on the phone)"
-          aria-label="Bearer token"
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type={revealToken ? 'text' : 'password'}
+            className={`${inputClass} min-w-0 flex-1 font-mono text-xs`}
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+            placeholder="Bearer token (only if auth is enabled on the phone)"
+            aria-label="Bearer token"
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            onClick={() => setRevealToken((value) => !value)}
+            // Toggle button: a constant name, with the state in aria-pressed.
+            aria-pressed={revealToken}
+            aria-label="Show token"
+            className={`shrink-0 text-xs hover:text-cyan-a ${revealToken ? 'text-cyan-a' : 'text-ink-3'}`}
+          >
+            show
+          </button>
+        </div>
       )}
 
       <button type="submit" className="btn-gradient w-full px-3 py-1.5 text-xs">

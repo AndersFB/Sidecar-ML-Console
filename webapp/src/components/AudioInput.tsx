@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MicRecorder } from '../utils/recorder';
+import { useCloseWhenUnavailable } from '../utils/useCloseWhenHidden';
 import { Button } from './Primitives';
 
 /** Recording grows ~11.5 MB of buffered audio per minute and keeps doing so
@@ -50,6 +51,10 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
   // captured five minutes ago.
   const finishRef = useRef(finishRecording);
   finishRef.current = finishRecording;
+
+  // A greyed-out panel disables "Stop recording", so stop here instead: the
+  // mic is released and the clip so far is kept, as with a manual stop.
+  useCloseWhenUnavailable(() => void finishRef.current(false));
 
   const toggleRecording = async () => {
     setMicError(null);

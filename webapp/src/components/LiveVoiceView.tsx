@@ -4,7 +4,7 @@ import type { VoiceParameters } from '../api/types';
 import { useConnection } from '../state/ConnectionContext';
 import { floatToPcm16, pcm16ToFloat, PcmPlayer } from '../utils/pcm';
 import { MicStreamer } from '../utils/recorder';
-import { useCloseWhenHidden } from '../utils/useCloseWhenHidden';
+import { useCloseWhenHidden, useCloseWhenUnavailable } from '../utils/useCloseWhenHidden';
 
 /**
  * Streams the microphone to `GET /v1/voice/stream` and plays the transformed
@@ -163,12 +163,22 @@ export function LiveVoiceView({
  * The opposite direction: the phone's *own* microphone, already transformed,
  * as a streaming WAV. Plays in a bare `<audio>` — no client library involved.
  */
-export function VoiceBroadcastView({ preset }: { preset?: string }) {
+export function VoiceBroadcastView({
+  preset,
+  onClose,
+}: {
+  preset?: string;
+  /** Called when the panel is greyed out (capability unavailable). */
+  onClose: () => void;
+}) {
   // The connected snapshot, not the address field: `config` changes on every
   // keystroke, which restarted the mic / camera and the stream each time.
   const { connectedConfig, config: typedConfig } = useConnection();
   const config = connectedConfig ?? typedConfig;
   const src = streamUrl(config, '/v1/voice/broadcast', { preset });
+  // Unavailable only, not hidden: the visibility observer also fires on
+  // scroll-out, which would cut a broadcast the user is still listening to.
+  useCloseWhenUnavailable(onClose);
   return (
     <div className="flex flex-col gap-2">
       <audio src={src} controls autoPlay className="w-full" data-testid="voice-broadcast" />

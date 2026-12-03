@@ -1,10 +1,12 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import App from '../App';
 import { api } from '../api/client';
 import { ConnectionProvider } from '../state/ConnectionContext';
-import { BASE } from './msw/handlers';
+import { BASE, capabilitiesFixture } from './msw/handlers';
+import { server } from './msw/server';
 
 function renderApp() {
   return render(
@@ -58,5 +60,55 @@ describe('App shell + connection', () => {
     await userEvent.type(screen.getByLabelText('Server address'), ':9999');
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(voicesSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('greys out a panel whose capability is unavailable, keeping the reason visible', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText(/Online/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /Generate Image/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Needs Apple Intelligence.');
+    // Inputs and the run button are disabled; the nav still works.
+    expect(screen.getByRole('textbox', { name: 'Image prompt' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Generate Image/ })).toBeEnabled();
+  });
+
+  it('leaves a panel whose capability is available enabled', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText(/Online/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /^Chat/ }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const gate = screen
+      .getAllByTestId('capability-gate')
+      .find((element) => !element.closest('[hidden]'));
+    expect(gate).toBeEnabled();
+    expect(gate?.querySelector('textarea')).toBeEnabled();
+  });
+
+  it('re-enables a greyed-out panel when a reconnect reports it available', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByText(/Online/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /Generate Image/ }));
+    expect(screen.getByRole('textbox', { name: 'Image prompt' })).toBeDisabled();
+
+    server.use(
+      http.get(`${BASE}/v1/capabilities`, () =>
+        HttpResponse.json(
+          capabilitiesFixture.map((capability) =>
+            capability.id === 'image-gen'
+              ? { ...capability, available: true, reason: undefined }
+              : capability,
+          ),
+        ),
+      ),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    const prompt = await screen.findByRole('textbox', { name: 'Image prompt' });
+    await waitFor(() => expect(prompt).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.type(prompt, 'a red bicycle');
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled();
   });
 });
