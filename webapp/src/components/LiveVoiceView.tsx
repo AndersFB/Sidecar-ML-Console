@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { LiveSocket, liveSocketUrl, streamUrl, voiceParametersMessage } from '../api/liveStream';
+import { BROADCAST_REFUSED_MESSAGE, useReleaseOnUnmount } from '../utils/broadcast';
+import {
+  INVALID_ADDRESS_MESSAGE,
+  LiveSocket,
+  liveSocketUrl,
+  streamUrl,
+  voiceParametersMessage,
+} from '../api/liveStream';
 import type { VoiceParameters } from '../api/types';
 import { useConnection } from '../state/ConnectionContext';
 import { floatToPcm16, pcm16ToFloat, PcmPlayer } from '../utils/pcm';
@@ -56,6 +63,11 @@ export function LiveVoiceView({
   // reconnect (see the separate effect below).
   useEffect(() => {
     let disposed = false;
+    const socketUrl = liveSocketUrl(config, '/v1/voice/stream');
+    if (socketUrl === null) {
+      onErrorRef.current(INVALID_ADDRESS_MESSAGE);
+      return;
+    }
 
     void (async () => {
       const mic = new MicStreamer((samples) => {
@@ -85,7 +97,8 @@ export function LiveVoiceView({
       const player = new PcmPlayer(sampleRate);
       playerRef.current = player;
 
-      socketRef.current = new LiveSocket(liveSocketUrl(config, '/v1/voice/stream'), {
+      let errored = false;
+      socketRef.current = new LiveSocket(socketUrl, {
         onReady: () => {
           // The rate must be agreed before the first audio frame — a socket
           // handler never sees the HTTP request, so it cannot be a query
@@ -101,11 +114,15 @@ export function LiveVoiceView({
           if (monitorRef.current) player.push(pcm16ToFloat(data));
         },
         onError: (message) => {
+          errored = true;
           onErrorRef.current(message);
         },
         onClose: () => {
           readyRef.current = false;
           setReady(false);
+          // Closed by the phone or the network, with no error to show: without
+          // this the view sat on "Connecting…" forever with the mic still on.
+          if (!errored && !disposed) onErrorRef.current('Connection to the phone was lost.');
         },
       });
     })();
@@ -165,9 +182,12 @@ export function LiveVoiceView({
  */
 export function VoiceBroadcastView({
   preset,
+  onError,
   onClose,
 }: {
   preset?: string;
+  /** Called when the phone refuses or drops the broadcast; the parent stops the view. */
+  onError: (message: string) => void;
   /** Called when the panel is greyed out (capability unavailable). */
   onClose: () => void;
 }) {
@@ -179,9 +199,22 @@ export function VoiceBroadcastView({
   // Unavailable only, not hidden: the visibility observer also fires on
   // scroll-out, which would cut a broadcast the user is still listening to.
   useCloseWhenUnavailable(onClose);
+  // The phone has one broadcast slot; an element that keeps its src keeps it.
+  const mediaRef = useRef<HTMLAudioElement>(null);
+  useReleaseOnUnmount(mediaRef, src);
   return (
     <div className="flex flex-col gap-2">
-      <audio src={src} controls autoPlay className="w-full" data-testid="voice-broadcast" />
+      {src && (
+        <audio
+          ref={mediaRef}
+          src={src}
+          controls
+          autoPlay
+          className="w-full"
+          data-testid="voice-broadcast"
+          onError={() => onError(BROADCAST_REFUSED_MESSAGE)}
+        />
+      )}
       <p className="text-xs text-ink-3">
         The phone's own microphone, transformed on-device and streamed as WAV.
         Nothing plays? Broadcasts are off by default: turn on Settings → Allow

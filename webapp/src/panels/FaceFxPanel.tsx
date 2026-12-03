@@ -252,7 +252,14 @@ function LiveFaceSection({
               onClose={stop}
             />
           ) : (
-            <FaceBroadcastView preset={presetId ?? undefined} onClose={stop} />
+            <FaceBroadcastView
+              preset={presetId ?? undefined}
+              onError={(message) => {
+                onError(message);
+                setRunning(false);
+              }}
+              onClose={stop}
+            />
           )}
           <div>
             <Button variant="danger" onClick={stop}>■ Stop</Button>

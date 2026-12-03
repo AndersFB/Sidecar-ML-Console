@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { LiveSocket, liveSocketUrl, streamUrl } from '../api/liveStream';
+import { INVALID_ADDRESS_MESSAGE, LiveSocket, liveSocketUrl, streamUrl } from '../api/liveStream';
+import { BROADCAST_REFUSED_MESSAGE, useReleaseOnUnmount } from '../utils/broadcast';
 import type { FaceParameters } from '../api/types';
 import { useConnection } from '../state/ConnectionContext';
 import { useCamera } from '../utils/useCamera';
@@ -61,7 +62,17 @@ export function LiveFaceView({
   // Socket lifecycle. Independent of the camera so a slow permission prompt
   // doesn't tear down a healthy connection.
   useEffect(() => {
-    const socket = new LiveSocket(liveSocketUrl(config, '/v1/face/stream'), {
+    // A frame left "in flight" by the previous socket would never be answered
+    // on this one, and the capture loop would wait for it forever.
+    pendingRef.current = 0;
+    const socketUrl = liveSocketUrl(config, '/v1/face/stream');
+    if (socketUrl === null) {
+      onErrorRef.current(INVALID_ADDRESS_MESSAGE);
+      return;
+    }
+    let errored = false;
+    let disposed = false;
+    const socket = new LiveSocket(socketUrl, {
       onReady: () => {
         socket.send({ type: 'parameters', parameters });
         setLive(true);
@@ -75,14 +86,22 @@ export function LiveFaceView({
         if (outputRef.current) outputRef.current.src = url;
       },
       onError: (message) => {
+        errored = true;
         pendingRef.current = 0;
         onErrorRef.current(message);
       },
-      onClose: () => setLive(false),
+      onClose: () => {
+        setLive(false);
+        // Closed by the phone or the network, with no error to show: without
+        // this the view sat on "Connecting…" forever with the camera still on.
+        if (!errored && !disposed) onErrorRef.current('Connection to the phone was lost.');
+      },
     });
     socketRef.current = socket;
 
     return () => {
+      disposed = true;
+      pendingRef.current = 0;
       socket.close();
       socketRef.current = null;
       setLive(false);
@@ -225,9 +244,12 @@ export function LiveFaceView({
  */
 export function FaceBroadcastView({
   preset,
+  onError,
   onClose,
 }: {
   preset?: string;
+  /** Called when the phone refuses or drops the broadcast; the parent stops the view. */
+  onError: (message: string) => void;
   /** Called when the panel is greyed out (capability unavailable). */
   onClose: () => void;
 }) {
@@ -239,14 +261,21 @@ export function FaceBroadcastView({
   // Unavailable only, not hidden: the visibility observer also fires on
   // scroll-out, which would cut a broadcast the user is still listening to.
   useCloseWhenUnavailable(onClose);
+  // The phone has one broadcast slot; an element that keeps its src keeps it.
+  const mediaRef = useRef<HTMLImageElement>(null);
+  useReleaseOnUnmount(mediaRef, src);
   return (
     <div className="flex flex-col gap-2">
-      <img
-        src={src}
-        alt="Live camera from the phone"
-        data-testid="face-broadcast"
-        className="w-full rounded-xl border border-line"
-      />
+      {src && (
+        <img
+          ref={mediaRef}
+          src={src}
+          alt="Live camera from the phone"
+          data-testid="face-broadcast"
+          className="w-full rounded-xl border border-line"
+          onError={() => onError(BROADCAST_REFUSED_MESSAGE)}
+        />
+      )}
       <p className="text-xs text-ink-3">
         The phone's own camera, transformed on-device and streamed as MJPEG.
         Nothing shows? Broadcasts are off by default: turn on Settings → Allow

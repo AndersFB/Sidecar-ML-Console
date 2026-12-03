@@ -118,8 +118,8 @@ export async function request(
   }
 }
 
-async function getJson<T>(config: ApiConfig, path: string): Promise<T> {
-  const response = await request(config, path, { headers: headers(config) });
+async function getJson<T>(config: ApiConfig, path: string, signal?: AbortSignal): Promise<T> {
+  const response = await request(config, path, { headers: headers(config), signal });
   if (!response.ok) await parseError(response);
   return response.json();
 }
@@ -173,8 +173,10 @@ export function audioEnvelopeToBlob(envelope: AudioEnvelope): Blob {
 // MARK: Endpoints
 
 export const api = {
-  health: (c: ApiConfig) => getJson<Health>(c, '/health'),
-  capabilities: (c: ApiConfig) => getJson<Capability[]>(c, '/v1/capabilities'),
+  // The signal lets connect give up on a phone that never answers.
+  health: (c: ApiConfig, signal?: AbortSignal) => getJson<Health>(c, '/health', signal),
+  capabilities: (c: ApiConfig, signal?: AbortSignal) =>
+    getJson<Capability[]>(c, '/v1/capabilities', signal),
 
   ocr: (c: ApiConfig, image: Blob, params = '') =>
     postBinary<OcrResponse>(c, `/v1/vision/ocr${params}`, image),

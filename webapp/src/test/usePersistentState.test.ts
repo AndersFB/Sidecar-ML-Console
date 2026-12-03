@@ -85,4 +85,19 @@ describe('usePersistentState', () => {
     unmount();
     expect(localStorage.getItem('test.key')).toBe(JSON.stringify('b'));
   });
+
+  it('falls back to the default when the stored value is the wrong kind', () => {
+    // A list that came back as an object crashed every `.map` over it.
+    localStorage.setItem('test.list', JSON.stringify({ not: 'a list' }));
+    const { result } = renderHook(() => usePersistentState<string[]>('test.list', []));
+    expect(result.current[0]).toEqual([]);
+  });
+
+  it("falls back to the default when the caller's guard rejects the stored value", () => {
+    localStorage.setItem('test.list', JSON.stringify([1, 2]));
+    const isStrings = (value: unknown): value is string[] =>
+      Array.isArray(value) && value.every((item) => typeof item === 'string');
+    const { result } = renderHook(() => usePersistentState<string[]>('test.list', ['ok'], isStrings));
+    expect(result.current[0]).toEqual(['ok']);
+  });
 });

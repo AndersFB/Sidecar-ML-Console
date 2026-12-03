@@ -15,6 +15,12 @@ import { usePersistentState } from '../utils/usePersistentState';
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'online' | 'offline';
 
+/** Why the last connect failed: no answer at all, a missing/wrong token, or another error. */
+export type ConnectionErrorKind = 'network' | 'unauthorized' | 'other';
+
+/** How long connect waits for the phone before giving up. */
+export const CONNECT_TIMEOUT_MS = 10_000;
+
 interface ConnectionState {
   baseUrl: string;
   token: string;
@@ -22,11 +28,14 @@ interface ConnectionState {
   health: Health | null;
   capabilities: Capability[];
   error: string | null;
+  errorKind: ConnectionErrorKind | null;
   config: ApiConfig;
   /**
-   * Config snapshot from the last successful connect; null while disconnected.
-   * Use this (not `config`, which tracks the address field live) for fetches
-   * that should only re-run after an actual reconnect.
+   * Config snapshot from the last successful connect; null until the first
+   * one. A failed connect keeps it (a typo in the address must not move live
+   * views to the typo or drop in-flight results). Use this (not `config`,
+   * which tracks the address field live) for fetches that should only re-run
+   * after an actual reconnect.
    */
   connectedConfig: ApiConfig | null;
   /** Successfully connected addresses, most recent first. */
@@ -40,6 +49,24 @@ const ConnectionContext = createContext<ConnectionState | null>(null);
 
 const STORAGE_URL = 'sidecar.baseUrl';
 const STORAGE_TOKEN = 'sidecar.token';
+
+// Storage can be unavailable (blocked site data, some private modes) — the
+// connection must still work, just without remembering the address.
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // not persisted; the in-memory value still applies
+  }
+}
 
 /** Pre-flight warnings for configurations that can never reach a phone. */
 function logConnectPreflight(baseUrl: string) {
@@ -96,29 +123,32 @@ export function normalizeBaseUrl(raw: string): string {
 
 export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [baseUrl, setBaseUrlState] = useState(
-    () => localStorage.getItem(STORAGE_URL) ?? 'http://127.0.0.1:8080',
+    () => readStorage(STORAGE_URL) ?? 'http://127.0.0.1:8080',
   );
-  const [token, setTokenState] = useState(() => localStorage.getItem(STORAGE_TOKEN) ?? '');
+  const [token, setTokenState] = useState(() => readStorage(STORAGE_TOKEN) ?? '');
   const [recentUrls, setRecentUrls] = usePersistentState<string[]>('sidecar.recentUrls', []);
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [connectedConfig, setConnectedConfig] = useState<ApiConfig | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<ConnectionErrorKind | null>(null);
 
+  // A pasted token often carries a trailing space or newline, which broke the
+  // `?token=` routes — so it is trimmed wherever it is used or saved.
   const config = useMemo<ApiConfig>(
-    () => ({ baseUrl: normalizeBaseUrl(baseUrl), token: token || undefined }),
+    () => ({ baseUrl: normalizeBaseUrl(baseUrl), token: token.trim() || undefined }),
     [baseUrl, token],
   );
 
   const setBaseUrl = useCallback((url: string) => {
     setBaseUrlState(url);
-    localStorage.setItem(STORAGE_URL, url);
+    writeStorage(STORAGE_URL, url);
   }, []);
 
   const setToken = useCallback((value: string) => {
     setTokenState(value);
-    localStorage.setItem(STORAGE_TOKEN, value);
+    writeStorage(STORAGE_TOKEN, value.trim());
   }, []);
 
   // Attempts can overlap (auto-connect to a dead address timing out long after
@@ -129,10 +159,19 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     const attempt = ++attemptRef.current;
     setStatus('connecting');
     setError(null);
+    setErrorKind(null);
     logConnectPreflight(config.baseUrl);
+    // Only connect has a deadline: a dead address otherwise hangs on
+    // "Connecting…" for as long as the browser waits.
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, CONNECT_TIMEOUT_MS);
     try {
-      const healthResult = await api.health(config);
-      const caps = await api.capabilities(config);
+      const healthResult = await api.health(config, controller.signal);
+      const caps = await api.capabilities(config, controller.signal);
       if (attempt !== attemptRef.current) return;
       setHealth(healthResult);
       setCapabilities(caps);
@@ -146,12 +185,27 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       );
     } catch (err) {
       if (attempt !== attemptRef.current) return;
-      setHealth(null);
-      setCapabilities([]);
+      // A failed connect (say, a typo in the address) leaves the last good
+      // phone's snapshot alone — connectedConfig, health and capabilities —
+      // so panels don't change availability and live views keep streaming to
+      // that phone; only the status and the error say the attempt failed.
+      // The rule for addresses: live views and capability lists use
+      // `connectedConfig` (the last phone that answered); one-shot panel
+      // requests use `config`, the address as typed, so fixing a typo and
+      // pressing a panel's button works without a separate Connect.
       setStatus('offline');
-      setConnectedConfig(null);
-      setError(err instanceof Error ? err.message : String(err));
+      if (timedOut) {
+        setError(`The phone didn't answer within ${CONNECT_TIMEOUT_MS / 1000} s`);
+        setErrorKind('network');
+      } else {
+        setError(err instanceof Error ? err.message : String(err));
+        setErrorKind(
+          err instanceof ApiError ? (err.status === 401 ? 'unauthorized' : 'other') : 'network',
+        );
+      }
       logConnectFailure(config.baseUrl, err);
+    } finally {
+      clearTimeout(timer);
     }
   }, [config, setRecentUrls]);
 
@@ -169,6 +223,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       health,
       capabilities,
       error,
+      errorKind,
       config,
       connectedConfig,
       recentUrls,
@@ -176,7 +231,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setToken,
       connect,
     }),
-    [baseUrl, token, status, health, capabilities, error, config, connectedConfig, recentUrls, setBaseUrl, setToken, connect],
+    [baseUrl, token, status, health, capabilities, error, errorKind, config, connectedConfig, recentUrls, setBaseUrl, setToken, connect],
   );
 
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>;

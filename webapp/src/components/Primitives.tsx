@@ -77,18 +77,27 @@ export function JsonViewer({ value }: { value: unknown }) {
 }
 
 export function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  // Only a resolved write is "Copied": the clipboard can refuse (no focus,
+  // permission denied, insecure context).
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
     <button
       type="button"
       className="rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-cyan-a"
       onClick={() => {
-        void navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
+        const done = (next: 'copied' | 'failed') => {
+          setState(next);
+          setTimeout(() => setState('idle'), 1200);
+        };
+        Promise.resolve()
+          .then(() => navigator.clipboard.writeText(text))
+          .then(
+            () => done('copied'),
+            () => done('failed'),
+          );
       }}
     >
-      {copied ? 'Copied ✓' : 'Copy'}
+      {state === 'copied' ? 'Copied ✓' : state === 'failed' ? 'Copy failed' : 'Copy'}
     </button>
   );
 }

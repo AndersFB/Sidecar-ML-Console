@@ -17,10 +17,24 @@ export function useCloseWhenUnavailable(onClose: () => void): void {
 }
 
 /**
- * Calls `onClose` when the observed element stops being visible. Visited
- * panels stay mounted while hidden, so camera views need this to avoid
- * keeping the webcam live behind another panel. It also closes when the
- * panel is greyed out (see `useCloseWhenUnavailable`).
+ * True when an observer entry that stopped intersecting means the element is
+ * really hidden (its panel switched away: `hidden` gives it no box) rather
+ * than merely scrolled out of view — scrolling up to the sliders must not end
+ * a live stream.
+ */
+function isReallyHidden(entry: IntersectionObserverEntry): boolean {
+  if (entry.isIntersecting) return false;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return true;
+  const rect = entry.boundingClientRect;
+  return !rect || (rect.width === 0 && rect.height === 0);
+}
+
+/**
+ * Calls `onClose` when the observed element stops being visible: its panel
+ * is hidden, not just scrolled out of view. Visited panels stay mounted while
+ * hidden, so camera views need this to avoid keeping the webcam live behind
+ * another panel. It also closes when the panel is greyed out (see
+ * `useCloseWhenUnavailable`).
  */
 export function useCloseWhenHidden(
   ref: React.RefObject<HTMLElement | null>,
@@ -34,7 +48,7 @@ export function useCloseWhenHidden(
     const element = ref.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => !entry.isIntersecting)) onCloseRef.current();
+      if (entries.some(isReallyHidden)) onCloseRef.current();
     });
     observer.observe(element);
     return () => observer.disconnect();

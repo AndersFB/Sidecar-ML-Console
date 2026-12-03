@@ -8,19 +8,36 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 const WRITE_DELAY_MS = 250;
 
 /**
+ * Without a caller's guard, a stored value must at least be the same kind as
+ * the default (a list for a list, a string for a string), so a hand-edited or
+ * stale entry can't reach code that calls `.map` on it.
+ */
+function sameKind(value: unknown, initial: unknown): boolean {
+  if (initial === null || initial === undefined) return true;
+  if (Array.isArray(initial)) return Array.isArray(value);
+  if (typeof value !== typeof initial) return false;
+  return typeof initial !== 'object' || (value !== null && !Array.isArray(value));
+}
+
+/**
  * Drop-in useState that survives reloads: the initial value comes from
  * localStorage (JSON-encoded under `key`) and changes are written back,
- * batched. Falls back to `initial` on missing/corrupt entries or unavailable
- * storage.
+ * batched. Falls back to `initial` on missing/corrupt entries, on a stored
+ * value that fails `isValid` (default: same kind as `initial`), or on
+ * unavailable storage.
  */
 export function usePersistentState<T>(
   key: string,
   initial: T,
+  isValid?: (value: unknown) => value is T,
 ): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => {
     try {
       const stored = localStorage.getItem(key);
-      if (stored !== null) return JSON.parse(stored) as T;
+      if (stored !== null) {
+        const parsed: unknown = JSON.parse(stored);
+        if (isValid ? isValid(parsed) : sameKind(parsed, initial)) return parsed as T;
+      }
     } catch {
       // corrupt entry or storage unavailable — use the default
     }

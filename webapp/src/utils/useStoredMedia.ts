@@ -43,7 +43,11 @@ export function useStoredMediaUrl(
 
 /** A list of stored media results exposed as URLs (e.g. generated images). */
 export function useStoredMediaUrls(key: string): [string[], (blobs: Blob[]) => void] {
-  const [stored, setStored] = useStoredState<StoredMedia[]>(key, []);
+  // A stored value that isn't a list (older format, corruption) is ignored
+  // rather than crashing the panel on `.map`.
+  const [stored, setStored] = useStoredState<StoredMedia[]>(key, [], (value) =>
+    Array.isArray(value) ? value : [],
+  );
   const [urls, setUrls] = useState<string[]>([]);
 
   useEffect(() => {
