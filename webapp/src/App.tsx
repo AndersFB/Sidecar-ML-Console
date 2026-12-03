@@ -3,8 +3,9 @@ import { ConnectionPanel } from './components/ConnectionPanel';
 import { Icon } from './components/Icon';
 import { SidecarLogo } from './components/SidecarLogo';
 import { ErrorBanner } from './components/Primitives';
-import { PANELS } from './panels/registry';
+import { PANELS, type PanelDef } from './panels/registry';
 import { useConnection } from './state/ConnectionContext';
+import { CapabilityGate } from './state/PanelAvailability';
 import { usePersistentState } from './utils/usePersistentState';
 
 export default function App() {
@@ -27,6 +28,14 @@ export default function App() {
   const selectedCapability = selected.capabilityId
     ? capabilityById.get(selected.capabilityId)
     : undefined;
+
+  // Same rule as the banner below: only a connected phone that reports the
+  // capability unavailable greys a panel out. Re-evaluated on every connect.
+  const isUnavailable = (panel: PanelDef) => {
+    if (status !== 'online' || !panel.capabilityId) return false;
+    const capability = capabilityById.get(panel.capabilityId);
+    return capability !== undefined && !capability.available;
+  };
 
   const groups = useMemo(() => {
     const names: string[] = [];
@@ -134,9 +143,9 @@ export default function App() {
             )}
           </header>
 
-          {status === 'online' && selectedCapability && !selectedCapability.available && (
+          {isUnavailable(selected) && (
             <ErrorBanner
-              message={`Unavailable on this device: ${selectedCapability.reason ?? 'unknown reason'}`}
+              message={`Unavailable on this device: ${selectedCapability?.reason ?? 'unknown reason'}`}
             />
           )}
           {status !== 'online' && (
@@ -145,7 +154,9 @@ export default function App() {
 
           {PANELS.filter((panel) => visited.includes(panel.id)).map((panel) => (
             <div key={panel.id} hidden={panel.id !== selected.id}>
-              <panel.component />
+              <CapabilityGate unavailable={isUnavailable(panel)}>
+                <panel.component />
+              </CapabilityGate>
             </div>
           ))}
         </div>

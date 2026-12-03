@@ -10,8 +10,10 @@ npm run build      # production build in dist/ + single-file dist/sidecar-ml-con
 ```
 
 Enter the phone's address from the Sidecar ML app (e.g. `http://192.168.1.20:8080`)
-and connect. Each capability gets a panel; unavailable ones are marked with the
-reason the phone reports.
+and connect. Each capability gets a panel; when the phone reports one
+unavailable, its panel is greyed out (inputs and run buttons disabled) with the
+reason the phone gives, and it re-enables on the next connect that reports it
+available.
 
 ## Single-file console
 
@@ -52,4 +54,4 @@ Notes:
   detections are drawn over the live preview. Like the microphone, the camera
   needs a secure context — `http://localhost` or the downloaded single file.
 - If auth is enabled on the phone, paste the bearer token via the "token" toggle
-  in the sidebar.
+  in the sidebar. The field is masked; "show" reveals it.

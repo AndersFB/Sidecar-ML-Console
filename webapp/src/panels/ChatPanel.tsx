@@ -4,6 +4,7 @@ import { streamChat } from '../api/sse';
 import type { ChatMessage } from '../api/types';
 import { Button, ErrorBanner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
+import { useCloseWhenUnavailable } from '../utils/useCloseWhenHidden';
 import { usePersistentState } from '../utils/usePersistentState';
 
 /** ~100 exchanges. Persistence silently stops at the ~5 MB localStorage
@@ -23,6 +24,8 @@ export function ChatPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // A greyed-out panel disables Stop, so end a running stream here instead.
+  useCloseWhenUnavailable(() => abortRef.current?.abort());
 
   const send = async () => {
     const text = input.trim();

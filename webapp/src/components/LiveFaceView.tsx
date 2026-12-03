@@ -3,7 +3,7 @@ import { LiveSocket, liveSocketUrl, streamUrl } from '../api/liveStream';
 import type { FaceParameters } from '../api/types';
 import { useConnection } from '../state/ConnectionContext';
 import { useCamera } from '../utils/useCamera';
-import { useCloseWhenHidden } from '../utils/useCloseWhenHidden';
+import { useCloseWhenHidden, useCloseWhenUnavailable } from '../utils/useCloseWhenHidden';
 
 /** Longest edge of the frames posted to the phone — matches LiveCameraView. */
 const MAX_FRAME_EDGE = 1280;
@@ -223,12 +223,22 @@ export function LiveFaceView({
  * The opposite direction: the phone's *own* camera, already transformed, as
  * MJPEG. A bare `<img>` renders `multipart/x-mixed-replace` natively.
  */
-export function FaceBroadcastView({ preset }: { preset?: string }) {
+export function FaceBroadcastView({
+  preset,
+  onClose,
+}: {
+  preset?: string;
+  /** Called when the panel is greyed out (capability unavailable). */
+  onClose: () => void;
+}) {
   // The connected snapshot, not the address field: `config` changes on every
   // keystroke, which restarted the mic / camera and the stream each time.
   const { connectedConfig, config: typedConfig } = useConnection();
   const config = connectedConfig ?? typedConfig;
   const src = streamUrl(config, '/v1/face/broadcast', { preset });
+  // Unavailable only, not hidden: the visibility observer also fires on
+  // scroll-out, which would cut a broadcast the user is still listening to.
+  useCloseWhenUnavailable(onClose);
   return (
     <div className="flex flex-col gap-2">
       <img

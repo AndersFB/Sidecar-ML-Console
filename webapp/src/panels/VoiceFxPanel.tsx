@@ -381,7 +381,7 @@ function LiveVoiceSection({
               onClose={stop}
             />
           ) : (
-            <VoiceBroadcastView preset={presetId ?? undefined} />
+            <VoiceBroadcastView preset={presetId ?? undefined} onClose={stop} />
           )}
           <div>
             <Button variant="danger" onClick={stop}>■ Stop</Button>
