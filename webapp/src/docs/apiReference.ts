@@ -28,7 +28,7 @@ export interface EndpointGroup {
 export const API_REFERENCE: EndpointGroup[] = [
   {
     title: 'Server',
-    note: 'Every service runs a bounded number of requests at once; a request that waits 10 s for a free slot gets 429 busy with Retry-After: 5 (seconds), and one whose response has not started after 120 s gets 504 timeout. A missing or wrong bearer token gets 401 with WWW-Authenticate: Bearer realm="Sidecar ML".',
+    note: 'Every service runs a bounded number of requests at once; a request that waits 10 s for a free slot gets 429 busy with Retry-After: 5 (seconds), and one whose response has not started after 120 s gets 504 timeout. A missing or wrong bearer token gets 401 with WWW-Authenticate: Bearer realm="Sidecar ML". A known path called with the wrong method gets 405 method_not_allowed with an Allow header listing its methods (after the token check).',
     endpoints: [
       {
         method: 'GET',
