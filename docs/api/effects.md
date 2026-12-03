@@ -21,7 +21,9 @@ face swapping here — the phone synthesizes no new identity.
 
 Audio in follows the [usual conventions](../API.md#sending-data): raw bytes
 with a matching `Content-Type`, or a JSON body with `audio_base64`. Accepted
-containers: WAV, M4A/AAC, MP3, AIFF, CAF, FLAC.
+containers: WAV, M4A/AAC, MP3, AIFF, CAF, FLAC. A file that opens but can't be
+read to the end → `400` "Could not read the audio — the file may be truncated or
+corrupt."
 
 ### `GET /v1/voice/presets`
 
@@ -279,7 +281,7 @@ websocat ws://PHONE:8080/v1/voice/stream
 
 ### `GET /v1/face/stream`
 
-WebSocket. Binary frames are **JPEG**, in and out.
+WebSocket. Binary frames are **JPEG**, in and out. Every returned frame — with or without effects — is upright and at most 1280 px on its longer side.
 
 ```json
 { "type": "parameters", "parameters": { "eye_size": 0.6, "style": "comic" } }

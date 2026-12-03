@@ -14,7 +14,7 @@ over sliding windows of the clip.
 
 | Query | Default | Notes |
 |---|---|---|
-| `window` | `1.5` | Window length in seconds, clamped to 0.5–15; not a number → `400`. Windows overlap by 50% |
+| `window` | `1.5` | Window length in seconds, clamped to 0.5–15; not a number → `400`. Windows overlap by 50%; a clip shorter than the window gets one window of its own length, and a final window always ends at the clip's end |
 | `top_k` | `5` | Labels per window and in the summary, clamped to 1–20; not a whole number → `400` |
 
 ```bash
@@ -46,6 +46,8 @@ curl 'http://PHONE:8080/v1/sound/classify?window=2' \
   ]
 }
 ```
+
+A clip under 0.5 s (or with no audio) → `400` "The audio is too short to classify (at least 0.5 s)."; a file that opens but can't be read to the end → `400` "Could not read the audio — the file may be truncated or corrupt."
 
 Per window: the top-K labels with confidence > 0.005, sorted descending.
 `top` summarizes the clip — each label's best confidence across all windows.
