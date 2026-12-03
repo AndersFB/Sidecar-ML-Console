@@ -144,10 +144,13 @@ def register(mcp: FastMCP) -> None:
             messages: Full chat history as [{"role": "user", "content": "..."}].
                 Roles: system, user, assistant.
             system: Optional system prompt, prepended when using prompt.
-            temperature: Sampling temperature.
-            max_tokens: Maximum tokens to generate.
+            temperature: Sampling temperature, 0–2 (outside → 400).
+            max_tokens: Maximum tokens to generate, at least 1 (0 or less → 400).
             json_schema: A JSON Schema object to enforce structured output.
-                Supports object/string/number/integer/boolean/enum/array.
+                Supports object/string/number/integer/boolean, string
+                enum/const, and array. $ref (pydantic nested models),
+                anyOf/oneOf/allOf (e.g. Optional[X]), not, a non-string const
+                and a list of types such as ["string", "null"] answer 400.
         """
         if not prompt and not messages:
             raise ToolError("Pass either prompt or messages.")

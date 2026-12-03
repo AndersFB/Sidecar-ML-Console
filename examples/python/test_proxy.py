@@ -91,5 +91,51 @@ class ProxyTransformTest(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
 
+class ProxyErrorRelayTest(unittest.TestCase):
+    """A phone error keeps the headers a client acts on, not just status + body."""
+
+    ERRORS = {
+        "/v1/models": (429, "busy", {"Retry-After": "5"}),
+        "/v1/capabilities": (401, "unauthorized", {"WWW-Authenticate": "Bearer"}),
+        "/health": (405, "method_not_allowed", {"Allow": "GET, HEAD"}),
+    }
+
+    def setUp(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            status, code, headers = self.ERRORS[request.url.path]
+            return httpx.Response(
+                status,
+                headers=headers,
+                json={"error": {"code": code, "message": code, "type": "x"}},
+            )
+
+        self.original = fastapi_proxy.phone
+        fastapi_proxy.phone = httpx.AsyncClient(
+            base_url="http://phone.test", transport=httpx.MockTransport(handler)
+        )
+        self.client = TestClient(fastapi_proxy.app)
+
+    def tearDown(self) -> None:
+        fastapi_proxy.phone = self.original
+
+    def test_error_headers_are_relayed(self) -> None:
+        for path, (status, code, headers) in self.ERRORS.items():
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.json()["error"]["code"], code)
+                for name, value in headers.items():
+                    self.assertEqual(response.headers.get(name), value)
+
+    def test_streaming_chat_error_keeps_retry_after(self) -> None:
+        self.ERRORS = {"/v1/chat/completions": (429, "busy", {"Retry-After": "5"})}
+        response = self.client.post(
+            "/v1/chat/completions",
+            json={"messages": [{"role": "user", "content": "hi"}], "stream": True},
+        )
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers.get("retry-after"), "5")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -95,7 +95,7 @@ def register(mcp: FastMCP) -> None:
             audio: A local file path, an http(s) URL, or base64-encoded audio data.
             locale: BCP-47 locale of the speech, e.g. "en-US", "de-DE". A bare
                 language ("en") prefers an installed region, else its default
-                region (en-US).
+                region (en-US), else the alphabetically first supported region.
             download: Allow the phone to download the language model if missing.
             include_segments: Also return per-segment start/end timings.
         """

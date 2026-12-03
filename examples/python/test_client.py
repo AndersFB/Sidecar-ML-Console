@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 from loguru import logger
 
-from client import ChatAnswer, SidecarClient, entity_text
+from client import ChatAnswer, SidecarClient, SidecarError, entity_text
 
 logger.disable("client")
 
@@ -182,6 +182,89 @@ class EntityTextTest(unittest.TestCase):
             entity_text("abc", {"start": 1, "end": 9})
         with self.assertRaises(ValueError):
             entity_text("😀x", {"start": 1, "end": 3})
+
+
+def _client(handler) -> SidecarClient:
+    phone = SidecarClient("http://phone.test")
+    phone._client = httpx.Client(
+        base_url="http://phone.test", transport=httpx.MockTransport(handler)
+    )
+    return phone
+
+
+def _envelope(code: str) -> dict:
+    return {"error": {"code": code, "message": f"{code} message", "type": "x"}}
+
+
+class SidecarErrorTest(unittest.TestCase):
+    def test_positional_construction_still_works(self) -> None:
+        error = SidecarError(429, "busy", "later")
+        self.assertEqual((error.status, error.code, error.message), (429, "busy", "later"))
+        self.assertEqual(str(error), "[429 busy] later")
+        self.assertIsNone(error.retry_after)
+        self.assertIsNone(error.allow)
+        self.assertEqual(len(error.headers), 0)
+
+    def test_busy_carries_retry_after(self) -> None:
+        phone = _client(lambda _: httpx.Response(
+            429, headers={"Retry-After": "5"}, json=_envelope("busy")))
+        with self.assertRaises(SidecarError) as caught:
+            phone.health()
+        self.assertEqual((caught.exception.status, caught.exception.code), (429, "busy"))
+        self.assertEqual(caught.exception.retry_after, 5.0)
+        self.assertEqual(caught.exception.headers["retry-after"], "5")
+
+    def test_method_not_allowed_carries_allow(self) -> None:
+        phone = _client(lambda _: httpx.Response(
+            405, headers={"Allow": "GET, HEAD"}, json=_envelope("method_not_allowed")))
+        with self.assertRaises(SidecarError) as caught:
+            phone.health()
+        self.assertEqual(caught.exception.allow, ["GET", "HEAD"])
+
+    def test_unauthorized_keeps_www_authenticate(self) -> None:
+        challenge = 'Bearer realm="Sidecar ML"'
+        phone = _client(lambda _: httpx.Response(
+            401, headers={"WWW-Authenticate": challenge}, json=_envelope("unauthorized")))
+        with self.assertRaises(SidecarError) as caught:
+            phone.health()
+        self.assertEqual(caught.exception.headers["www-authenticate"], challenge)
+
+    def test_non_json_error_body_is_a_sidecar_error(self) -> None:
+        phone = _client(lambda _: httpx.Response(502, text="<html>Bad Gateway</html>"))
+        with self.assertRaises(SidecarError) as caught:
+            phone.health()
+        self.assertEqual(caught.exception.status, 502)
+        self.assertEqual(caught.exception.code, "http_502")
+        self.assertEqual(caught.exception.message, "<html>Bad Gateway</html>")
+
+
+class ChatStreamErrorTest(unittest.TestCase):
+    def _stream_error(self, code: str) -> SidecarError:
+        frames = (
+            'data: {"choices":[{"index":0,"delta":{"content":"Hi"}}]}\n\n'
+            f"data: {json.dumps(_envelope(code))}\n\n"
+        )
+        phone = _client(lambda _: httpx.Response(
+            200, headers={"Content-Type": "text/event-stream"}, text=frames))
+        with self.assertRaises(SidecarError) as caught:
+            list(phone.chat_stream("hi"))
+        return caught.exception
+
+    def test_in_band_error_status_follows_the_phone_mapping(self) -> None:
+        expected = {
+            "busy": 429,
+            "timeout": 504,
+            "context_length_exceeded": 400,
+            "content_filter": 400,
+            "unsupported_language": 400,
+            "bad_request": 400,
+            "internal_error": 500,
+            "something_new": 500,
+        }
+        for code, status in expected.items():
+            with self.subTest(code=code):
+                error = self._stream_error(code)
+                self.assertEqual((error.status, error.code), (status, code))
 
 
 if __name__ == "__main__":

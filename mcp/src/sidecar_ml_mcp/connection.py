@@ -107,9 +107,22 @@ class Connection:
         if code == "capability_unavailable":
             return f"The phone cannot run this: {message}"
         if code == "busy":
-            return f"The phone's model is busy ({message}). Retry in a moment."
+            return (
+                "The phone is busy with another request — retry in about 5 s "
+                f"(Retry-After). Phone said: {message}"
+            )
         if code == "payload_too_large":
             return f"Input too large for the phone's 50 MB cap: {message}"
+        if code == "image_too_large":
+            return (
+                "The image is larger than the phone accepts (50 MP for face "
+                "transform, document correction and background removal; 100 MP "
+                f"elsewhere) — scale it down. Phone said: {message}"
+            )
+        if code == "method_not_allowed":
+            return f"The phone does not accept this HTTP method on this route: {message}"
+        if code == "forbidden":
+            return f"The phone's owner has switched this off on the phone: {message}"
         if code == "unauthorized":
             return (
                 f"The phone rejected the bearer token: {message} "
