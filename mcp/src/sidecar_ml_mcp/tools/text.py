@@ -106,7 +106,9 @@ def register(mcp: FastMCP) -> None:
             target: Target language code, e.g. "de", "fr", "ja". Required.
             text: A single string to translate.
             texts: A batch of strings to translate (up to 100). Use instead of text.
-            source: Source language code. Omit to auto-detect per text.
+            source: Source language code. Omit to auto-detect per text; when all
+                texts clearly share one language, a pair that is not downloaded
+                fails at once.
         """
         if not text and not texts:
             raise ToolError("Pass either text or texts.")
