@@ -14,8 +14,8 @@ Generates 1–4 images from a prompt. OpenAI images-API response shape.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `prompt` | string, **required** | Must not be empty |
-| `n` | int | Number of images, clamped to 1–4 (default 1) |
+| `prompt` | string, **required** | Must not be empty or whitespace-only (`400`) |
+| `n` | int | Number of images, 1–4 (default 1). Outside that range → `400` (`'n' must be between 1 and 4; got 7.`), not clamped |
 | `style` | string | One of [`GET /v1/images/styles`](#get-v1imagesstyles); default = the device's first available style. Unknown style → `400` listing the options |
 
 ```bash
@@ -50,8 +50,8 @@ with an optional prompt to steer the result. Same response shape as
 | Body field | Type | Notes |
 |---|---|---|
 | `image_base64` | string, **required** | The source photo. Downscaled to 2048 px on the long edge before generation |
-| `prompt` | string | Optional text concept layered on top of the photo |
-| `n` | int | Number of images, clamped to 1–4 (default 1) |
+| `prompt` | string | Optional text concept layered on top of the photo; a blank (whitespace-only) prompt counts as no prompt |
+| `n` | int | Number of images, 1–4 (default 1). Outside that range → `400` (`'n' must be between 1 and 4; got 7.`), not clamped |
 | `style` | string | One of [`GET /v1/images/styles`](#get-v1imagesstyles) |
 
 ```bash

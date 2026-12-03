@@ -13,7 +13,7 @@ All supported languages; optionally check one pair's install state.
 | Query | Default | Notes |
 |---|---|---|
 | `target` | — | With `target` set, the response adds `pair_status` |
-| `source` | auto | Only meaningful together with `target` |
+| `source` | auto | Only meaningful together with `target`; empty or whitespace-only means none |
 
 ```bash
 curl 'http://PHONE:8080/v1/translation/languages?source=en&target=de'
@@ -39,7 +39,7 @@ Translates one text or a batch in a single request.
 |---|---|---|
 | `text` | string | One text — or use `texts` |
 | `texts` | array of strings | Batch of up to 100 |
-| `source` | string | Source language. Omit to auto-detect (see below) |
+| `source` | string | Source language. Omit (or send empty / whitespace-only) to auto-detect (see below) |
 | `target` | string, **required** | Target language |
 
 ```bash

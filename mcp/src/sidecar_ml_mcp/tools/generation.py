@@ -49,6 +49,11 @@ def _image_blocks(result: dict, save_path: str | None, meta: dict) -> list:
     return blocks
 
 
+def _check_n(n: int) -> None:
+    if not 1 <= n <= 4:
+        raise ToolError(f"'n' must be between 1 and 4; got {n}.")
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool(tags={"image-gen"}, output_schema=None)
     async def generate_image(
@@ -63,12 +68,13 @@ def register(mcp: FastMCP) -> None:
 
         Args:
             prompt: What to draw.
-            n: How many images to generate, 1-4.
+            n: How many images to generate, 1-4 (the phone rejects anything else).
             style: A style from list_image_styles, e.g. "illustration",
                 "animation", "sketch". Device-dependent.
             save_path: Optional path to write the first image. With n > 1 the rest
                 get a numeric suffix.
         """
+        _check_n(n)
         phone = get_connection()
         await phone.require(ROUTES["generate_image"])
         result = await phone.post_json(
@@ -97,11 +103,12 @@ def register(mcp: FastMCP) -> None:
         Args:
             image: A local file path, an http(s) URL, or base64-encoded image data.
             prompt: Optional text concept layered on top of the photo.
-            n: How many images to generate, 1-4.
+            n: How many images to generate, 1-4 (the phone rejects anything else).
             style: A style from list_image_styles, e.g. "illustration".
             save_path: Optional path to write the first image. With n > 1 the rest
                 get a numeric suffix.
         """
+        _check_n(n)
         phone = get_connection()
         await phone.require(ROUTES["stylize_photo"])
         data, _ = await resolve_media(image, "image")
