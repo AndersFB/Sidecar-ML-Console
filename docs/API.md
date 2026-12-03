@@ -150,7 +150,8 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 400 | `context_length_exceeded` · `content_filter` · `unsupported_language` | Chat-specific rejections |
 | 401 | `unauthorized` | Missing or wrong bearer token. Sends `WWW-Authenticate: Bearer realm="Sidecar ML"` |
 | 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
-| 404 | `not_found` | Unknown path, or a known path with the wrong method |
+| 404 | `not_found` | Unknown path |
+| 405 | `method_not_allowed` | A known path with the wrong method. Sends `Allow` with the path's methods, e.g. `Allow: POST, OPTIONS`. Auth runs first, so without a valid token it is a 401 |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels (50 on routes that render a full-size result) |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds) |
 | 500 | `internal_error` | Unexpected failure |
@@ -235,6 +236,10 @@ kept out of the phone's request log.
 
 Fully open: `Access-Control-Allow-Origin: *`, including Chrome's Private
 Network Access preflight (`Access-Control-Allow-Private-Network: true`).
+A preflight's `Access-Control-Allow-Methods` lists the methods the requested
+path takes plus `OPTIONS` (`POST, OPTIONS` for `/v1/vision/ocr`, the same
+list a 405 sends as `Allow`); a path the phone does not serve gets
+`GET, POST, OPTIONS`. Preflights need no token.
 Browser apps served from `http://localhost` (a secure context) can call the
 phone directly — that is how the web console works.
 
