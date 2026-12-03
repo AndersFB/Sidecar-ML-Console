@@ -101,7 +101,7 @@ export const API_REFERENCE: EndpointGroup[] = [
   },
   {
     title: 'Vision',
-    note: 'Send the image as a raw body (Content-Type: image/jpeg, image/png, …) or as JSON {"image_base64": "…"}. All coordinates are pixels with the origin at the top-left; EXIF orientation is applied server-side. Responses echo image {width, height}. Binary outputs default to a JSON envelope {content_type, data_base64}; send Accept: image/png for raw bytes. An unknown option value or an out-of-range number → 400; images over 100 megapixels → 413 image_too_large.',
+    note: 'Send the image as a raw body (Content-Type: image/jpeg, image/png, …) or as JSON {"image_base64": "…"}. All coordinates are pixels with the origin at the top-left; EXIF orientation is applied server-side. Responses echo image {width, height}. Binary outputs default to a JSON envelope {content_type, data_base64}; send Accept: image/png for raw bytes. An unknown option value or an out-of-range number → 400; images over 100 megapixels → 413 image_too_large (50 megapixels for subject-mask and document with correct=true, which render a full-size result; a 48 MP phone photo fits).',
     endpoints: [
       {
         method: 'POST',
@@ -245,7 +245,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/face/transform',
         summary:
-          'Reshape and restyle every face in a photo. Zero faces is a normal outcome — the image comes back untouched with "faces": 0.',
+          'Reshape and restyle every face in a photo. Zero faces is a normal outcome — the image comes back untouched with "faces": 0. Images over 50 megapixels → 413 image_too_large (a 48 MP phone photo fits).',
         params: [
           { name: 'preset', note: 'query or JSON — applied first; "parameters" replaces it, query fields override both' },
           { name: 'eye_size / nose_width / mouth_size / chin_length / face_width / swirl', note: 'query or JSON "parameters" — −1…1, 0 is identity; numbers are clamped, a non-number query value → 400' },

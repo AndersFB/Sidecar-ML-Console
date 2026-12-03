@@ -16,7 +16,9 @@ coordinates match the image as you see it. Responses echo
 `classify`, `feature-print` and `similarity` downscale to a 2048 px long edge
 before analysis (they return no coordinates); every endpoint that returns
 coordinates analyzes at full resolution, up to 100 megapixels (larger images
-answer `413 image_too_large`). Unknown option values and out-of-range numbers
+answer `413 image_too_large`). `subject-mask` and `document` with
+`correct=true` render a full-size result image, so they stop at 50 megapixels;
+a 48 MP phone photo (8064×6048) fits. Unknown option values and out-of-range numbers
 answer `400` with the allowed values. Two vision requests run concurrently;
 a further request waits up to 10 s for its turn, then gets `429 busy`.
 
@@ -188,6 +190,9 @@ Background removal — lifts the foreground subject(s) out of any photo.
 | `mode` | `cutout` | `cutout` = subject with transparent background; `mask` = white-on-black subject mask |
 | `crop` | `false` | Cutout only: crop the output to the subject's bounding box |
 
+Images over 50 megapixels answer `413 image_too_large` (the output is a
+full-size image; a 48 MP phone photo fits).
+
 ```bash
 curl 'http://PHONE:8080/v1/vision/subject-mask?crop=true' -H 'Content-Type: image/jpeg' \
      -H 'Accept: image/png' --data-binary @photo.jpg -o cutout.png
@@ -334,6 +339,10 @@ perspective-corrected scan.
 |---|---|---|
 | `correct` | `true` | Include the perspective-corrected scan |
 | `format` | `png` | Corrected-scan encoding: `png` or `jpeg` (alias `jpg`). JPEG (quality 0.92) is typically 5–10x smaller for photographed documents. Unknown values → `400` |
+
+With `correct=true` (the default) images over 50 megapixels answer
+`413 image_too_large`, since the scan is a second full-size image (a 48 MP
+phone photo fits); with `correct=false` the usual 100 megapixel cap applies.
 
 ```bash
 curl http://PHONE:8080/v1/vision/document -H 'Content-Type: image/jpeg' --data-binary @paper.jpg
