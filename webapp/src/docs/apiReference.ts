@@ -562,7 +562,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/sound/classify',
         summary: 'Sound-event classification over sliding windows (~300 classes).',
         params: [
-          { name: 'window', note: 'window length in seconds, default 1.5, clamped to 0.5–15; not a number → 400' },
+          { name: 'window', note: 'window length in seconds, default 1.5, clamped to 0.5–15; not a number → 400; a shorter clip gets one whole-clip window, a clip under 0.5 s → 400' },
           { name: 'top_k', note: 'default 5, clamped to 1–20; not a whole number → 400' },
         ],
         response:
