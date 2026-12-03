@@ -55,8 +55,11 @@ Built-in presets: `none`, `deep`, `giant`, `chipmunk`, `child`, `robot`,
 
 One object serves the JSON body, the app's sliders and every preset. Every
 numeric field is **clamped on decode**, so an out-of-range number is corrected
-rather than rejected, and missing keys fall back to the neutral default — you
-can send just `{"pitch_cents": 500}`.
+rather than rejected, and in a one-shot JSON body (`/v1/voice/transform`,
+`/v1/voice/respeak`) missing keys fall back to the neutral default — you can
+send just `{"pitch_cents": 500}`. The live stream's `parameters` message is
+the exception: there a missing key keeps its current value (see
+[`GET /v1/voice/stream`](#get-v1voicestream)).
 
 | Field | Range | Notes |
 |---|---|---|
@@ -254,6 +257,17 @@ Then retune at any time, with no interruption to the audio:
 ```json
 { "type": "parameters", "parameters": { "pitch_cents": -800, "reverb": 0.35 } }
 ```
+
+Each `parameters` message changes **only the fields it sends**; every other
+field keeps its current value. Following the message above with
+`{"type":"parameters","parameters":{"pitch_cents":200}}` leaves `reverb` at
+0.35. Values are clamped as in the one-shot body, unknown keys are ignored,
+and an unknown `distortion_preset` / `reverb_preset` name or a wrongly typed
+value is answered with an error frame and changes nothing. Send a field as
+`null` to reset it to neutral — `"reverb_preset": null` is how to clear a
+preset name. An empty `"parameters": {}` therefore changes nothing; to go
+back to neutral, send every field you changed as `null`. A stream starts from
+neutral parameters, and a `format` message keeps the current ones.
 
 Changing `sample_rate` mid-stream rebuilds the engine, discarding anything
 ringing in it. On close, the reverb tail is flushed so the last words don't end

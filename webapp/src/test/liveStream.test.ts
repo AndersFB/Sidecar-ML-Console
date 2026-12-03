@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { LiveSocket, liveSocketUrl, streamUrl } from '../api/liveStream';
+import { LiveSocket, liveSocketUrl, streamUrl, voiceParametersMessage } from '../api/liveStream';
 import { floatToPcm16, pcm16ToFloat } from '../utils/pcm';
 
 const CONFIG = { baseUrl: 'http://phone.test:8080' };
@@ -158,5 +158,28 @@ describe('LiveSocket', () => {
     const socket = new LiveSocket('ws://phone.test/v1/voice/stream', { onClose });
     socket.close();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * `/v1/voice/stream` merges a `parameters` frame into the current state: a
+ * missing key keeps its value. The console sends whole sets, so an unset preset
+ * name must go out as an explicit null or the previous one would stick.
+ */
+describe('voiceParametersMessage', () => {
+  const base = { pitch_cents: -500, rate: 1, brightness: -0.4, throat: 0.35, distortion: 0, reverb: 0, gain_db: 0 };
+
+  it('sends unset preset names as explicit nulls', () => {
+    const frame = JSON.parse(JSON.stringify(voiceParametersMessage(base)));
+    expect(frame).toEqual({
+      type: 'parameters',
+      parameters: { ...base, distortion_preset: null, reverb_preset: null },
+    });
+  });
+
+  it('keeps preset names that are set', () => {
+    const frame = voiceParametersMessage({ ...base, reverb: 0.35, reverb_preset: 'largeRoom' });
+    expect(frame.parameters.reverb_preset).toBe('largeRoom');
+    expect(frame.parameters.distortion_preset).toBeNull();
   });
 });

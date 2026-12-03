@@ -1,5 +1,6 @@
 import { joinUrl, type ApiConfig } from './client';
 import { log } from '../utils/log';
+import type { VoiceParameters } from './types';
 
 /**
  * Client for the phone's live routes.
@@ -37,6 +38,26 @@ export function liveSocketUrl(config: ApiConfig, path: string): string {
   const url = new URL(streamUrl(config, path));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.toString();
+}
+
+/**
+ * The `parameters` control frame for `/v1/voice/stream`.
+ *
+ * On the stream that message is a partial update: a key the frame leaves out
+ * keeps its current value on the phone, and only an explicit `null` resets it.
+ * The console always sends the whole set, so the preset names go out as `null`
+ * when unset — otherwise switching from a preset with a reverb or distortion
+ * preset to one without would leave the old name active on the phone.
+ */
+export function voiceParametersMessage(parameters: VoiceParameters) {
+  return {
+    type: 'parameters',
+    parameters: {
+      ...parameters,
+      distortion_preset: parameters.distortion_preset ?? null,
+      reverb_preset: parameters.reverb_preset ?? null,
+    },
+  };
 }
 
 /** Server → client text frames. */
