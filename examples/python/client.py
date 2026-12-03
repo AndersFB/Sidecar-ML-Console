@@ -15,6 +15,7 @@ Every request is logged through loguru; silence it with
 from __future__ import annotations
 
 import base64
+import math
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -80,11 +81,62 @@ def _options(**kwargs: Any) -> dict:
     return {key: value for key, value in kwargs.items() if value is not None}
 
 
+# The phone's HTTP status for each error `code` it sends. An in-band SSE error
+# frame carries only the code, so the stream path derives its status here.
+ERROR_STATUS = {
+    "bad_request": 400,
+    "context_length_exceeded": 400,
+    "content_filter": 400,
+    "unsupported_language": 400,
+    "unauthorized": 401,
+    "forbidden": 403,
+    "not_found": 404,
+    "method_not_allowed": 405,
+    "payload_too_large": 413,
+    "image_too_large": 413,
+    "busy": 429,
+    "internal_error": 500,
+    "not_implemented": 501,
+    "capability_unavailable": 503,
+    "timeout": 504,
+}
+
+
+def _retry_after(value: str | None) -> float | None:
+    """Seconds from a `Retry-After` header (the phone sends delta-seconds)."""
+    if value is None:
+        return None
+    try:
+        seconds = float(value.strip())
+    except ValueError:
+        return None  # an HTTP-date; the phone never sends one
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
 class SidecarError(RuntimeError):
-    def __init__(self, status: int, code: str, message: str):
+    """An error answer from the phone.
+
+    `status` and `code` come from the phone (`code` is `http_<status>` when the
+    body was not the JSON error envelope). `headers` holds the response
+    headers; `retry_after` (seconds, from `Retry-After` on a 429 `busy`) and
+    `allow` (the methods a 405 route accepts) are parsed from them.
+    """
+
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        headers: httpx.Headers | dict[str, str] | None = None,
+    ):
         super().__init__(f"[{status} {code}] {message}")
         self.status = status
         self.code = code
+        self.message = message
+        self.headers = httpx.Headers(headers or {})
+        self.retry_after = _retry_after(self.headers.get("retry-after"))
+        allow = self.headers.get("allow")
+        self.allow = [m.strip() for m in allow.split(",") if m.strip()] if allow else None
 
 
 def _elapsed(response: httpx.Response) -> str:
@@ -108,17 +160,16 @@ class SidecarClient:
     def _check(self, response: httpx.Response) -> Any:
         label = f"{response.request.method} {response.request.url.path}"
         if response.is_error:
+            status = response.status_code
             try:
                 error = response.json()["error"]
                 code, message = error["code"], error["message"]
-            except (KeyError, ValueError):
-                logger.warning(f"{label} → HTTP {response.status_code}{_elapsed(response)}")
-                response.raise_for_status()
-                raise  # unreachable: raise_for_status always raises here
-            logger.warning(
-                f"{label} → {response.status_code} [{code}]{_elapsed(response)}: {message}"
-            )
-            raise SidecarError(response.status_code, code, message)
+            except (KeyError, TypeError, ValueError):
+                # Not the phone's JSON envelope (e.g. a proxy's HTML page):
+                # still a SidecarError, so one `except` covers every failure.
+                code, message = f"http_{status}", response.text
+            logger.warning(f"{label} → {status} [{code}]{_elapsed(response)}: {message}")
+            raise SidecarError(status, code, message, response.headers)
         logger.info(f"{label} → {response.status_code}{_elapsed(response)}")
         return response.json()
 
@@ -550,7 +601,12 @@ class SidecarClient:
                     return
                 chunk = json.loads(payload)
                 if "error" in chunk:
-                    raise SidecarError(500, chunk["error"]["code"], chunk["error"]["message"])
+                    # In-band after the 200: the frame has no status, so take
+                    # the one the phone uses for this code.
+                    code = chunk["error"]["code"]
+                    raise SidecarError(
+                        ERROR_STATUS.get(code, 500), code, chunk["error"]["message"]
+                    )
                 delta = chunk["choices"][0]["delta"].get("content")
                 if delta:
                     yield delta

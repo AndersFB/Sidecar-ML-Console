@@ -283,6 +283,24 @@ def test_the_phones_504_timeout_reads_as_its_120_s_limit():
     assert "did not finish within 120 seconds" in text
 
 
+@pytest.mark.parametrize(
+    ("status", "code", "expected"),
+    [
+        (429, "busy", "retry in about 5 s (Retry-After)"),
+        (413, "image_too_large", "50 MP for face transform, document correction and background removal; 100 MP elsewhere"),
+        (405, "method_not_allowed", "does not accept this HTTP method"),
+        (403, "forbidden", "switched this off on the phone"),
+    ],
+)
+def test_explain_gives_agents_an_actionable_reason(status, code, expected):
+    from sidecar_ml_mcp.connection import Connection
+
+    text = Connection._explain(status, code, "the phone's own message")
+    assert expected in text
+    assert "the phone's own message" in text
+    assert not text.startswith(f"[{status} {code}]")
+
+
 async def test_scan_document_returns_image_and_metadata(client, png_bytes):
     result = await client.call_tool("scan_document", {"image": _b64(png_bytes)})
     assert "ImageContent" in [type(b).__name__ for b in result.content]

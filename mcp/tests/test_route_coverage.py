@@ -10,6 +10,9 @@ test would defeat the point.
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from fastmcp.client import Client
 
@@ -77,6 +80,32 @@ STREAMING_NOT_EXPOSED = {
     "GET /v1/face/stream",
     "GET /v1/face/broadcast",
 }
+
+
+API_INDEX = Path(__file__).resolve().parents[2] / "docs" / "API.md"
+
+
+def _documented_routes() -> list[str]:
+    """The routes in docs/API.md's `| Endpoint | Purpose |` table."""
+    lines = API_INDEX.read_text(encoding="utf-8").splitlines()
+    start = lines.index("| Endpoint | Purpose |")
+    routes = []
+    for line in lines[start + 2 :]:
+        if not line.startswith("|"):
+            break
+        match = re.match(r"\|\s*\[`(GET|POST|PUT|PATCH|DELETE) (/[^`]*)`\]", line)
+        assert match, f"unparseable row in the docs/API.md endpoint table: {line}"
+        routes.append(f"{match[1]} {match[2]}")
+    return routes
+
+
+def test_all_routes_matches_the_docs_endpoint_table():
+    """ALL_ROUTES is hand-kept, so pin it to the docs' own index: a route added
+    to one but not the other fails here."""
+    documented = _documented_routes()
+    assert len(documented) == len(set(documented)), "duplicate rows in docs/API.md"
+    assert set(documented) - ALL_ROUTES == set(), "in docs/API.md, missing from ALL_ROUTES"
+    assert ALL_ROUTES - set(documented) == set(), "in ALL_ROUTES, missing from docs/API.md"
 
 
 def test_every_route_has_a_tool():

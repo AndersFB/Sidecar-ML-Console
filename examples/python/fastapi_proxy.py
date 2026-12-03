@@ -76,23 +76,41 @@ def _params(**kwargs: Any) -> dict:
     return {key: value for key, value in kwargs.items() if value is not None}
 
 
+# Error headers that tell the caller what to do next: when to retry a `busy`
+# 429, which auth scheme a 401 wants, which methods a 405 route accepts.
+RELAYED_ERROR_HEADERS = ("Retry-After", "WWW-Authenticate", "Allow")
+
+
 class PhoneError(Exception):
-    """The phone answered an error; relayed to the caller unchanged."""
+    """The phone answered an error; relayed to the caller with its status, body,
+    content type and the `RELAYED_ERROR_HEADERS` it set."""
 
     def __init__(self, response: httpx.Response) -> None:
         self.status_code = response.status_code
         self.body = response.content
         self.media_type = response.headers.get("content-type", "application/json")
+        self.headers = {
+            name: response.headers[name]
+            for name in RELAYED_ERROR_HEADERS
+            if name in response.headers
+        }
 
 
 @app.exception_handler(PhoneError)
 async def _relay_phone_error(_: Request, exc: PhoneError) -> Response:
-    # The phone's own OpenAI-shaped `{"error": {...}}` body and status, as-is.
-    return Response(content=exc.body, status_code=exc.status_code, media_type=exc.media_type)
+    # The phone's own OpenAI-shaped `{"error": {...}}` body and status, as-is,
+    # plus the headers a client acts on (Retry-After, WWW-Authenticate, Allow).
+    return Response(
+        content=exc.body,
+        status_code=exc.status_code,
+        media_type=exc.media_type,
+        headers=exc.headers,
+    )
 
 
 def _fail(response: httpx.Response) -> None:
-    """Log the phone's error, then relay its status and body unchanged.
+    """Log the phone's error, then relay its status, body and the
+    `RELAYED_ERROR_HEADERS` it set.
 
     The response body must already be read (call `aread()` on streams first).
     """

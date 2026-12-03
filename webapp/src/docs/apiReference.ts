@@ -79,14 +79,17 @@ export const API_REFERENCE: EndpointGroup[] = [
           'OpenAI chat-completions shape against the on-device foundation model. Streaming uses SSE with chat.completion.chunk frames and a final data: [DONE]. Usage tokens are estimated.',
         params: [
           { name: 'messages', note: 'system / developer (same as system) / user / assistant; string or text-parts content; the last must be user' },
-          { name: 'temperature', note: 'sampling temperature, 0–2' },
-          { name: 'max_tokens', note: 'at least 1; also accepts max_completion_tokens' },
+          { name: 'temperature', note: 'sampling temperature, 0–2 (outside → 400)' },
+          { name: 'max_tokens', note: 'at least 1 (0 or less → 400); also accepts max_completion_tokens, which wins' },
           { name: 'stream', note: 'true → Server-Sent Events' },
           { name: 'stream_options', note: '{"include_usage": true} → a last chunk with usage' },
-          { name: 'tools / stop / n ≠ 1', note: 'not supported → 400' },
+          {
+            name: 'tools / functions / stop / n ≠ 1 / tool_choice',
+            note: 'not supported → 400 (tool_choice "required" or naming a function); empty values and tool_choice "none" / "auto" are fine',
+          },
           {
             name: 'response_format',
-            note: '{"type": "json_object"} or {"type": "json_schema", "json_schema": {name, schema}} → guided generation',
+            note: '{"type": "json_object"} or {"type": "json_schema", "json_schema": {name, schema}} → guided generation. Schema subset: object, string, number, integer, boolean, string enum / const, array; $ref (pydantic nested models), anyOf / oneOf / allOf (e.g. Optional[X]), not, a non-string const and a list of types such as ["string", "null"] → 400. Streamed, guided JSON arrives as one delta when complete',
           },
           { name: 'model', note: 'accepted and ignored' },
         ],
@@ -370,7 +373,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/speech/transcribe',
         summary: 'Fully on-device speech-to-text with timed segments.',
         params: [
-          { name: 'locale', note: 'e.g. en-US (query or JSON field); a bare language (en) prefers an installed region, else its default region (en-US)' },
+          { name: 'locale', note: 'e.g. en-US (query or JSON field); a bare language (en) prefers an installed region, else its default region (en-US), else the alphabetically first supported region' },
           { name: 'download', note: 'query or JSON "download": true opts into fetching a missing language model (slow); a query value that is not a boolean → 400' },
         ],
         response:
