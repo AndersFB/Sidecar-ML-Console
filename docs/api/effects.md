@@ -202,6 +202,9 @@ the voice transform: `preset`, then `parameters`, then query overrides.
 | `eye_size`, `nose_width`, `mouth_size`, `chin_length`, `face_width`, `swirl`, `smoothing`, `warmth`, `style`, `style_amount`, `mask_to_face` | Per-field overrides; numbers are clamped, but a non-number (or a `mask_to_face` that is not a boolean) → `400` |
 | `format` | `png` (default) or `jpeg` |
 
+Images over 50 megapixels answer `413 image_too_large` before decoding, since
+the result is a second full-size image (a 48 MP phone photo, 8064×6048, fits).
+
 ```bash
 curl 'http://PHONE:8080/v1/face/transform?preset=cartoon' \
      -H 'Content-Type: image/jpeg' -H 'Accept: image/png' \

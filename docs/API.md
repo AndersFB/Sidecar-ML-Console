@@ -104,7 +104,10 @@ Settings and dashboard show the no-token warning.
   boolean, and clamp an out-of-range number.
 - **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`);
   images analyzed at full resolution are capped at 100 megapixels
-  (`413 image_too_large`, checked before decoding); a request whose
+  (`413 image_too_large`, checked before decoding), and at 50 megapixels on
+  the routes that render a full-size result image (`/v1/face/transform`,
+  `/v1/vision/subject-mask`, `/v1/vision/document` with `correct=true`), so a
+  48 MP phone photo (8064×6048) still fits; a request whose
   response hasn't started within 120 s, including the upload, gets
   `504 timeout`. Streams (chat SSE, the broadcasts, WebSockets) start at
   once and are not cut off.
@@ -147,7 +150,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 401 | `unauthorized` | Missing or wrong bearer token. Sends `WWW-Authenticate: Bearer realm="Sidecar ML"` |
 | 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
 | 404 | `not_found` | Unknown path, or a known path with the wrong method |
-| 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels |
+| 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels (50 on routes that render a full-size result) |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds) |
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |
