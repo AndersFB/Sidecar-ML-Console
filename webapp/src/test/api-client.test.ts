@@ -80,4 +80,18 @@ describe('normalizeBaseUrl', () => {
     expect(normalizeBaseUrl('https://phone.local')).toBe('https://phone.local');
     expect(normalizeBaseUrl('')).toBe('');
   });
+
+  it('drops a trailing /v1 and trailing slashes pasted from the chat card', async () => {
+    // The chat card shows `{address}/v1` for OpenAI SDKs; the console adds
+    // `/v1/...` itself, so keeping it would request `/v1/v1/health`.
+    const { normalizeBaseUrl } = await import('../state/ConnectionContext');
+    expect(normalizeBaseUrl('http://192.168.1.5:8080/v1')).toBe('http://192.168.1.5:8080');
+    expect(normalizeBaseUrl('http://192.168.1.5:8080/v1/')).toBe('http://192.168.1.5:8080');
+    expect(normalizeBaseUrl('192.168.1.5:8080/V1 ')).toBe('http://192.168.1.5:8080');
+    expect(normalizeBaseUrl('http://192.168.1.5:8080/')).toBe('http://192.168.1.5:8080');
+    expect(normalizeBaseUrl('http://phone.local//')).toBe('http://phone.local');
+    // Only a whole trailing segment, and a bare scheme stays as typed.
+    expect(normalizeBaseUrl('http://phone.local/v10')).toBe('http://phone.local/v10');
+    expect(normalizeBaseUrl('http://')).toBe('http://');
+  });
 });

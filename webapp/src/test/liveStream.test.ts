@@ -1,5 +1,14 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { LiveSocket, liveSocketUrl, streamUrl, voiceParametersMessage } from '../api/liveStream';
+import {
+  CONNECTION_LOST_MESSAGE,
+  LiveSocket,
+  liveSocketUrl,
+  ReconnectingLiveSocket,
+  RECONNECT_ATTEMPT_TIMEOUT_MS,
+  RECONNECT_DELAYS_MS,
+  streamUrl,
+  voiceParametersMessage,
+} from '../api/liveStream';
 import { floatToPcm16, pcm16ToFloat } from '../utils/pcm';
 
 const CONFIG = { baseUrl: 'http://phone.test:8080' };
@@ -168,6 +177,173 @@ describe('LiveSocket', () => {
     const socket = new LiveSocket('ws://phone.test/v1/voice/stream', { onClose });
     socket.close();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReconnectingLiveSocket', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const latest = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+  /** The phone or the network ends the socket (not the caller). */
+  const drop = (fake: FakeWebSocket) => fake.onclose?.();
+
+  it('waits 1, 2, 4, 8, 8, 8, 8 s between attempts — past the 30 s idle reap', () => {
+    expect([...RECONNECT_DELAYS_MS]).toEqual([1000, 2000, 4000, 8000, 8000, 8000, 8000]);
+    expect(RECONNECT_DELAYS_MS.reduce((sum, delay) => sum + delay, 0)).toBeGreaterThan(30_000);
+    const onReconnecting = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/voice/stream', { onReconnecting });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    for (const [index, delay] of RECONNECT_DELAYS_MS.entries()) {
+      expect(onReconnecting).toHaveBeenLastCalledWith(index + 1);
+      vi.advanceTimersByTime(delay - 1);
+      expect(FakeWebSocket.instances).toHaveLength(index + 1);
+      vi.advanceTimersByTime(1);
+      expect(FakeWebSocket.instances).toHaveLength(index + 2);
+      drop(latest());
+    }
+  });
+
+  it('treats a socket error on a live session as part of the drop, not a stop', () => {
+    const onStop = vi.fn();
+    const onReconnecting = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/voice/stream', { onStop, onReconnecting });
+    latest().emitText({ type: 'ready' });
+    latest().onerror?.();
+    drop(latest());
+    expect(onStop).not.toHaveBeenCalled();
+    expect(onReconnecting).toHaveBeenCalledWith(1);
+  });
+
+  it('starts the attempt count over after a successful reconnect', () => {
+    const onReconnecting = vi.fn();
+    const onReady = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onReconnecting, onReady });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    vi.advanceTimersByTime(1000);
+    drop(latest());
+    vi.advanceTimersByTime(2000);
+    latest().emitText({ type: 'ready' });
+    expect(onReady).toHaveBeenCalledTimes(2);
+    drop(latest());
+    expect(onReconnecting).toHaveBeenLastCalledWith(1);
+  });
+
+  it('counts a reconnect refused with an error frame as a failed attempt, without surfacing it', () => {
+    const onStop = vi.fn();
+    const onServerError = vi.fn();
+    const onReconnecting = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onStop, onServerError, onReconnecting });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    vi.advanceTimersByTime(1000);
+    latest().emitText({ type: 'error', message: 'Another client is already streaming face.' });
+    drop(latest());
+    expect(onStop).not.toHaveBeenCalled();
+    expect(onServerError).not.toHaveBeenCalled();
+    expect(onReconnecting).toHaveBeenLastCalledWith(2);
+  });
+
+  it('stops with the error frame when the first connect is refused', () => {
+    const onStop = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onStop });
+    latest().emitText({ type: 'error', message: 'Another client is already streaming face.' });
+    drop(latest());
+    vi.advanceTimersByTime(60_000);
+    expect(onStop).toHaveBeenCalledWith('Another client is already streaming face.');
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('gives up with the phone\'s last refusal when every attempt was refused', () => {
+    const onStop = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onStop });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    for (const delay of RECONNECT_DELAYS_MS) {
+      vi.advanceTimersByTime(delay);
+      latest().emitText({ type: 'error', message: 'Another client is already streaming face.' });
+      drop(latest());
+    }
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onStop).toHaveBeenCalledWith('Another client is already streaming face.');
+  });
+
+  it('reconnects after a silent drop that follows an old, non-fatal error frame', () => {
+    const onStop = vi.fn();
+    const onReconnecting = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/voice/stream', { onStop, onReconnecting });
+    latest().emitText({ type: 'ready' });
+    // A rejected parameter: the stream stays open and nothing else arrives.
+    latest().emitText({ type: 'error', message: 'Unknown preset' });
+    vi.advanceTimersByTime(5000);
+    drop(latest());
+    expect(onStop).not.toHaveBeenCalled();
+    expect(onReconnecting).toHaveBeenCalledWith(1);
+  });
+
+  it('still stops with the error frame when the close follows it at once', () => {
+    const onStop = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/voice/stream', { onStop });
+    latest().emitText({ type: 'ready' });
+    latest().emitText({ type: 'error', message: 'Session idle for 30 s.' });
+    drop(latest());
+    expect(onStop).toHaveBeenCalledWith('Session idle for 30 s.');
+  });
+
+  it('counts a reconnect attempt that hangs as failed after the attempt timeout', () => {
+    expect(RECONNECT_ATTEMPT_TIMEOUT_MS).toBe(5000);
+    const onReconnecting = vi.fn();
+    const onStop = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onReconnecting, onStop });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    vi.advanceTimersByTime(1000);
+    const hanging = latest();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    vi.advanceTimersByTime(4999);
+    expect(hanging.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(hanging.closed).toBe(true);
+    expect(onReconnecting).toHaveBeenLastCalledWith(2);
+    vi.advanceTimersByTime(2000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    // An attempt that claims the slot in time is not cut off.
+    latest().emitText({ type: 'ready' });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('stops without retrying when the session never went live', () => {
+    const onStop = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onStop });
+    drop(latest());
+    vi.advanceTimersByTime(60_000);
+    expect(onStop).toHaveBeenCalledWith(CONNECTION_LOST_MESSAGE);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('close() during the backoff cancels the pending attempt', () => {
+    const onStop = vi.fn();
+    const socket = new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onStop });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    socket.close();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(onStop).not.toHaveBeenCalled();
   });
 });
 
