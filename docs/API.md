@@ -208,9 +208,8 @@ upgrade to a WebSocket. The frame type splits the protocol:
 { "type": "parameters", "parameters": { "pitch_cents": -800 } }
 ```
 
-On the voice stream a `parameters` message changes only the fields it sends
-(`null` resets one to neutral); on the face stream it replaces the whole set,
-with missing keys neutral.
+On both streams a `parameters` message changes only the fields it sends: a
+missing key keeps its current value and `null` resets one to neutral.
 
 The server answers with text status frames — `{"type":"ready","session":"…"}`
 once the slot is claimed, `{"type":"error","message":"…"}` for anything else.

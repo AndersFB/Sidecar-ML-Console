@@ -272,7 +272,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary:
           'WebSocket. Send JPEG frames as binary; transformed JPEGs come back. Text frames carry JSON control, so the effect retunes mid-stream without interrupting the video.',
         params: [
-          { name: '{"type":"parameters","parameters":{…}}', note: 'retune the effect' },
+          { name: '{"type":"parameters","parameters":{…}}', note: 'retune the effect — changes only the fields sent, the rest keep their current values; null resets a field to neutral (how to clear a style); unknown style or wrong type → error frame, nothing changes' },
           { name: 'token', note: 'query fallback — a browser cannot set headers on a WebSocket handshake' },
         ],
         response:

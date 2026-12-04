@@ -183,7 +183,10 @@ Built-in presets: `none`, `subtle`, `beauty`, `cartoon`, `alien`, `chipmunk`,
 ### Face parameters
 
 Clamped on decode, exactly like the voice parameters. Every geometry control is
-signed and centred on 0, so **0 is always identity**.
+signed and centred on 0, so **0 is always identity**. In a one-shot JSON body
+missing keys fall back to the neutral default; the live stream's `parameters`
+message is the exception, where a missing key keeps its current value (see
+[`GET /v1/face/stream`](#get-v1facestream)).
 
 | Field | Range | Notes |
 |---|---|---|
@@ -286,6 +289,17 @@ WebSocket. Binary frames are **JPEG**, in and out. Every returned frame — with
 ```json
 { "type": "parameters", "parameters": { "eye_size": 0.6, "style": "comic" } }
 ```
+
+Same merge rules as the [voice stream](#get-v1voicestream): each `parameters`
+message changes **only the fields it sends**, and every other field keeps its
+current value — following the message above with
+`{"type":"parameters","parameters":{"smoothing":0.5}}` keeps the bigger eyes
+and the comic style. Values are clamped as in the one-shot body, unknown keys
+are ignored, and an unknown `style` or a wrongly typed value is answered with
+an error frame and changes nothing. Send a field as `null` to reset it to
+neutral — `"style": null` is how to clear a style. A stream starts from
+neutral parameters. `/v1/face/transform` and the presets still replace the
+whole set, with missing keys neutral.
 
 Keep exactly one frame outstanding and drop frames the phone doesn't keep up
 with — the same rule as [live video](vision.md#live-video) over the one-shot

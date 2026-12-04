@@ -474,7 +474,7 @@ describe('live views reconnect after the connection drops', () => {
     const second = latestSocket();
     expect(second).not.toBe(first);
     act(() => second.ready());
-    expect(sentText(second)[0]).toEqual({ type: 'parameters', parameters: {} });
+    expect(sentText(second)[0]).toEqual({ type: 'parameters', parameters: { style: null } });
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(second.mediaFrames).toBeGreaterThan(0);
     expect(notice('face')).not.toBeInTheDocument();

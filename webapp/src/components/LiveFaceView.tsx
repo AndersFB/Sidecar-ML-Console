@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  faceParametersMessage,
   INVALID_ADDRESS_MESSAGE,
   liveSocketUrl,
   reconnectingNotice,
@@ -92,7 +93,7 @@ export function LiveFaceView({
         // the new one; without this the capture loop would wait forever.
         pendingRef.current = 0;
         // A reconnected socket starts from scratch on the phone.
-        socket.send({ type: 'parameters', parameters: parametersRef.current });
+        socket.send(faceParametersMessage(parametersRef.current));
         setNotice(null);
         setLive(true);
       },
@@ -144,7 +145,7 @@ export function LiveFaceView({
 
   // Retune in place.
   useEffect(() => {
-    if (live) socketRef.current?.send({ type: 'parameters', parameters });
+    if (live) socketRef.current?.send(faceParametersMessage(parameters));
   }, [parameters, live]);
 
   // Capture loop.
