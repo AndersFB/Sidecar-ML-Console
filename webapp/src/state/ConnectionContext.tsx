@@ -114,11 +114,17 @@ function logConnectFailure(baseUrl: string, err: unknown) {
  * scheme is given. "192.168.1.5:8080" used to be fetched as a path relative
  * to the console page ("not valid JSON"), and `new URL()` on it in the
  * broadcast views threw during render and blanked the whole app.
+ *
+ * A trailing `/v1` (and any trailing slash) is dropped too: the phone's chat
+ * card tells OpenAI SDK users to use `{address}/v1`, so people paste that
+ * back here, and every console path already starts with `/v1`.
  */
 export function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return trimmed;
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  const [, scheme, rest] = /^([a-z][a-z0-9+.-]*:\/\/)(.*)$/is.exec(withScheme)!;
+  return scheme + rest.replace(/\/+$/, '').replace(/\/v1$/i, '').replace(/\/+$/, '');
 }
 
 export function ConnectionProvider({ children }: { children: ReactNode }) {

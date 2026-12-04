@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { BROADCAST_REFUSED_MESSAGE, useReleaseOnUnmount } from '../utils/broadcast';
 import {
   INVALID_ADDRESS_MESSAGE,
-  LiveSocket,
   liveSocketUrl,
+  reconnectingNotice,
+  ReconnectingLiveSocket,
   streamUrl,
   voiceParametersMessage,
 } from '../api/liveStream';
@@ -36,7 +37,7 @@ export function LiveVoiceView({
   const { connectedConfig, config: typedConfig } = useConnection();
   const config = connectedConfig ?? typedConfig;
   const containerRef = useRef<HTMLDivElement>(null);
-  const socketRef = useRef<LiveSocket | null>(null);
+  const socketRef = useRef<ReconnectingLiveSocket | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
   const micRef = useRef<MicStreamer | null>(null);
   const readyRef = useRef(false);
@@ -51,6 +52,10 @@ export function LiveVoiceView({
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  // A reconnect resends the parameters as they are now, not as they were at
+  // the first connect.
+  const parametersRef = useRef(parameters);
+  parametersRef.current = parameters;
 
   useCloseWhenHidden(containerRef, onClose);
 
@@ -100,44 +105,41 @@ export function LiveVoiceView({
       const player = new PcmPlayer(sampleRate);
       playerRef.current = player;
 
-      let errored = false;
-      let lastServerError: string | null = null;
-      socketRef.current = new LiveSocket(socketUrl, {
+      // Survives a dropped connection: the mic keeps capturing (chunks are
+      // dropped while not ready) and the session resumes on a new socket.
+      socketRef.current = new ReconnectingLiveSocket(socketUrl, {
         onReady: () => {
           // The rate must be agreed before the first audio frame — a socket
           // handler never sees the HTTP request, so it cannot be a query
           // parameter. Without this the phone assumes 44100 and every voice
-          // comes back at the wrong pitch.
+          // comes back at the wrong pitch. A reconnected socket starts from
+          // scratch on the phone, so both go out again every time.
           socketRef.current?.send({ type: 'format', sample_rate: sampleRate });
-          socketRef.current?.send(voiceParametersMessage(parameters));
+          socketRef.current?.send(voiceParametersMessage(parametersRef.current));
           readyRef.current = true;
           setReady(true);
+          setNotice(null);
         },
         onMedia: (data) => {
-          lastServerError = null;
           setNotice(null);
           setReceived((count) => count + 1);
           if (monitorRef.current) player.push(pcm16ToFloat(data));
         },
-        onError: (message) => {
-          errored = true;
-          onErrorRef.current(message);
-        },
         // Not fatal: the phone keeps the stream open after reporting a bad
         // control frame, so show it and keep running. If the phone does end
-        // the session, the close below reports this message as the reason.
-        onServerError: (message) => {
-          lastServerError = message;
-          setNotice(message);
-        },
-        onClose: () => {
+        // the session, the socket stops with this message as the reason.
+        onServerError: (message) => setNotice(message),
+        onReconnecting: (attempt) => {
           readyRef.current = false;
           setReady(false);
-          // Closed by the phone or the network: without this the view sat on
-          // "Connecting…" forever with the mic still on.
-          if (!errored && !disposed) {
-            onErrorRef.current(lastServerError ?? 'Connection to the phone was lost.');
-          }
+          setNotice(reconnectingNotice(attempt));
+        },
+        // Closed for good (by the phone, or every reconnect failed): without
+        // this the view sat on "Connecting…" forever with the mic still on.
+        onStop: (message) => {
+          readyRef.current = false;
+          setReady(false);
+          if (!disposed) onErrorRef.current(message);
         },
       });
     })();

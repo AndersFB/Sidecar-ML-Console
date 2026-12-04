@@ -53,5 +53,14 @@ Notes:
   frames stream to the phone one at a time (JPEG, one request in flight) and
   detections are drawn over the live preview. Like the microphone, the camera
   needs a secure context — `http://localhost` or the downloaded single file.
+- The live **voice and face changers** reconnect on their own if the
+  connection drops mid-session: the mic or camera stays on, and the console
+  retries after 1, 2, 4, 8, 8, 8 and 8 seconds (about 39 s, longer than the
+  phone's 30 s idle timeout, which is how long it may keep the dropped
+  session's slot), giving each attempt 5 s to connect, before giving up. Stop ends it at once. A session the phone
+  ends itself (another client took the slot, idle) stops with its reason
+  instead.
+- The phone address may be pasted with a trailing `/v1` (the form the chat
+  card gives for OpenAI SDKs); the console drops it.
 - If auth is enabled on the phone, paste the bearer token via the "token" toggle
   in the sidebar. The field is masked; "show" reveals it.

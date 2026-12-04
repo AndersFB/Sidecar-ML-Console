@@ -204,3 +204,214 @@ export class LiveSocket {
     if (socket && socket.readyState <= WebSocket.OPEN) socket.close();
   }
 }
+
+/** Shown when a live session ends because the phone can no longer be reached. */
+export const CONNECTION_LOST_MESSAGE = 'Connection to the phone was lost.';
+
+/**
+ * Wait before each reconnect attempt after a live session drops. The length is
+ * the number of attempts; after the last one fails the session ends.
+ *
+ * The total (~39 s) deliberately outlasts the phone's 30 s idle reap: after a
+ * silent drop the phone still holds the dead session's slot and rejects every
+ * attempt as "slot taken" until the reaper frees it.
+ */
+export const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 8000, 8000, 8000] as const;
+
+/**
+ * How long a reconnect attempt may take to claim the slot before it counts as
+ * failed, so a connect that hangs cannot stall the backoff.
+ */
+export const RECONNECT_ATTEMPT_TIMEOUT_MS = 5000;
+
+/**
+ * An error frame ends the session only when the close follows it at once —
+ * the phone sends its reason and closes. A close later than this after an
+ * error frame (a rejected parameter, say) is an ordinary drop.
+ */
+const FATAL_ERROR_WINDOW_MS = 1000;
+
+/** The notice a live view shows while it waits to reconnect. */
+export function reconnectingNotice(attempt: number): string {
+  return `Connection lost — reconnecting… (attempt ${attempt} of ${RECONNECT_DELAYS_MS.length})`;
+}
+
+export interface ReconnectingLiveSocketHandlers {
+  /**
+   * The phone claimed the slot — on the first connect and again after every
+   * reconnect. A new socket starts with no state on the phone, so this is
+   * where the format and the current parameters are (re)sent.
+   */
+  onReady?: () => void;
+  onMedia?: (data: ArrayBuffer) => void;
+  /** A non-fatal `{"type":"error"}` frame; the session keeps running. */
+  onServerError?: (message: string) => void;
+  /**
+   * The session dropped and attempt `attempt` (1-based) is scheduled. Capture
+   * keeps running; media sent meanwhile goes nowhere.
+   */
+  onReconnecting?: (attempt: number) => void;
+  /** The session is over; the view stops and releases its devices. */
+  onStop?: (message: string) => void;
+}
+
+/**
+ * A `LiveSocket` that survives a dropped connection.
+ *
+ * What counts as a drop: the socket closes after the session was live (a
+ * `ready` frame arrived at least once), without the caller closing it and
+ * without an error frame just before the close. Then it reconnects after
+ * `RECONNECT_DELAYS_MS`, and gives up with `CONNECTION_LOST_MESSAGE` once all
+ * attempts have failed. A successful reconnect starts the count over.
+ *
+ * A reconnect attempt that the phone rejects before `ready` (an error frame,
+ * then a close) is just a failed attempt: it is the phone still holding the
+ * dropped session's slot until its idle reaper frees it. The frame is logged,
+ * not shown, so the reconnect notice stays up.
+ *
+ * What still stops at once, as before reconnecting existed:
+ * - a close right after an error frame on a live session, or on the first
+ *   connect — the phone ended or refused the session on purpose (slot taken
+ *   by another client, idle reap), so its message is the reason;
+ * - a failure before the session was ever live (wrong address, handshake
+ *   refused): there is nothing to get back to.
+ *
+ * A socket failure (`onerror`) once the session has been live is treated as
+ * part of the drop, since browsers fire it ahead of an abnormal close. Each
+ * reconnect attempt gets `RECONNECT_ATTEMPT_TIMEOUT_MS` to claim the slot.
+ * When the last attempt fails, the session stops with the phone's latest
+ * refusal message if an attempt got one.
+ */
+export class ReconnectingLiveSocket {
+  private socket: LiveSocket | null = null;
+  private timer: number | null = null;
+  private connectTimer: number | null = null;
+  private attempt = 0;
+  private established = false;
+  private finished = false;
+  /** The phone's reason for refusing the latest reconnect attempt, if it gave one. */
+  private lastRefusal: string | null = null;
+
+  constructor(private url: string, private handlers: ReconnectingLiveSocketHandlers) {
+    this.connect();
+  }
+
+  private connect(): void {
+    this.timer = null;
+    let lastServerError: string | null = null;
+    let lastServerErrorAt = 0;
+    let failed = false;
+    // A reconnect attempt that has not claimed the slot yet.
+    const retrying = this.established;
+    let live = false;
+    const socket: LiveSocket = new LiveSocket(this.url, {
+      onReady: () => {
+        if (this.socket !== socket) return;
+        this.clearConnectTimer();
+        this.established = true;
+        live = true;
+        lastServerError = null;
+        this.lastRefusal = null;
+        this.attempt = 0;
+        this.handlers.onReady?.();
+      },
+      onMedia: (data) => {
+        if (this.socket !== socket) return;
+        lastServerError = null;
+        this.handlers.onMedia?.(data);
+      },
+      onServerError: (message) => {
+        if (this.socket !== socket) return;
+        lastServerError = message;
+        lastServerErrorAt = Date.now();
+        if (retrying && !live) {
+          this.lastRefusal = message;
+          log.warn(`reconnect attempt ${this.attempt} refused: ${message}`);
+          return;
+        }
+        this.handlers.onServerError?.(message);
+      },
+      onError: (message) => {
+        if (this.socket !== socket || this.established) return;
+        failed = true;
+        this.stop(message);
+      },
+      onClose: () => {
+        if (this.socket !== socket || this.finished || failed) return;
+        this.socket = null;
+        this.clearConnectTimer();
+        // The phone ends a session on purpose by sending its reason and
+        // closing at once; an older error frame (a rejected parameter) was
+        // not fatal, so a close long after it is an ordinary drop.
+        const fatal =
+          lastServerError !== null && Date.now() - lastServerErrorAt <= FATAL_ERROR_WINDOW_MS;
+        if (fatal && !(retrying && !live)) this.stop(lastServerError!);
+        else if (!this.established) this.stop(CONNECTION_LOST_MESSAGE);
+        else this.scheduleReconnect();
+      },
+    });
+    this.socket = socket;
+    if (retrying) {
+      // A connect that hangs (no reset, just silence) would sit on one attempt
+      // for the browser's own, much longer, timeout.
+      this.connectTimer = window.setTimeout(() => {
+        this.connectTimer = null;
+        if (this.socket !== socket || this.finished || live) return;
+        log.warn(`reconnect attempt ${this.attempt} timed out`);
+        this.socket = null;
+        socket.close();
+        this.scheduleReconnect();
+      }, RECONNECT_ATTEMPT_TIMEOUT_MS);
+    }
+  }
+
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.attempt >= RECONNECT_DELAYS_MS.length) {
+      this.stop(this.lastRefusal ?? CONNECTION_LOST_MESSAGE);
+      return;
+    }
+    const delay = RECONNECT_DELAYS_MS[this.attempt];
+    this.attempt += 1;
+    log.warn(`live stream dropped; reconnect attempt ${this.attempt} in ${delay} ms`);
+    this.handlers.onReconnecting?.(this.attempt);
+    this.timer = window.setTimeout(() => this.connect(), delay);
+  }
+
+  private stop(message: string): void {
+    this.close();
+    this.handlers.onStop?.(message);
+  }
+
+  /** True while the current socket is open (false during a backoff wait). */
+  get isOpen(): boolean {
+    return this.socket?.isOpen ?? false;
+  }
+
+  send(control: unknown): void {
+    this.socket?.send(control);
+  }
+
+  sendMedia(bytes: ArrayBuffer | Uint8Array): void {
+    this.socket?.sendMedia(bytes);
+  }
+
+  /** Ends the session for good: cancels a pending reconnect, closes the socket. */
+  close(): void {
+    this.finished = true;
+    this.clearConnectTimer();
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+  }
+}

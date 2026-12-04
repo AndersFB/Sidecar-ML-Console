@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { FaceBroadcastView, LiveFaceView } from '../components/LiveFaceView';
 import { LiveVoiceView, VoiceBroadcastView } from '../components/LiveVoiceView';
 import { ConnectionProvider, useConnection } from '../state/ConnectionContext';
-import { installCameraStubs, removeCameraStubs } from './cameraStubs';
+import { CapabilityGate } from '../state/PanelAvailability';
+import { cameraTrack, installCameraStubs, removeCameraStubs } from './cameraStubs';
 import { HttpResponse, http } from 'msw';
 import { BASE } from './msw/handlers';
 import { server } from './msw/server';
@@ -213,8 +214,10 @@ describe('live views when the socket closes unexpectedly', () => {
     act(() => first.ready());
     await waitFor(() => expect(first.mediaFrames).toBeGreaterThan(0));
 
-    // Same phone under a new connection snapshot: the view reconnects.
-    act(() => connection.setBaseUrl(`${BASE}/`));
+    // Same phone under a new connection snapshot (a token was added): the
+    // view reconnects. (A trailing slash no longer makes a new snapshot — the
+    // address is normalised without it.)
+    act(() => connection.setToken('t'));
     await act(() => connection.connect());
     await waitFor(() => expect(FakeWebSocket.instances.length).toBe(2));
     const second = latestSocket();
@@ -318,3 +321,251 @@ describe('a failed Connect to another address', () => {
   });
 });
 
+
+/**
+ * Stands in for the panels: an error or a close stops the view (unmounts it),
+ * which is what releases the mic or camera.
+ */
+function Session({
+  View,
+  parameters: viewParameters = parameters,
+  onError,
+}: {
+  View: typeof LiveVoiceView | typeof LiveFaceView;
+  parameters?: never;
+  onError: (message: string) => void;
+}) {
+  const [running, setRunning] = useState(true);
+  if (!running) return <p>stopped</p>;
+  return (
+    <>
+      <button onClick={() => setRunning(false)}>Stop</button>
+      <View
+        parameters={viewParameters}
+        onError={(message) => {
+          onError(message);
+          setRunning(false);
+        }}
+        onClose={() => setRunning(false)}
+      />
+    </>
+  );
+}
+
+const sentText = (socket: FakeWebSocket) =>
+  socket.sent.filter((data): data is string => typeof data === 'string').map((data) => JSON.parse(data));
+
+describe('live views reconnect after the connection drops', () => {
+  beforeEach(() => {
+    installCameraStubs();
+    framesWithBytes();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    removeCameraStubs();
+    vi.restoreAllMocks();
+  });
+
+  /** Renders a live session, waits until it is live, then freezes time. */
+  async function startLive(View: typeof LiveVoiceView | typeof LiveFaceView, onError = vi.fn()) {
+    const result = await renderConnected(<Session View={View} onError={onError} />);
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    act(() => latestSocket().ready());
+    vi.useFakeTimers();
+    return { ...result, onError };
+  }
+
+  const notice = (kind: 'voice' | 'face') => screen.queryByTestId(`live-${kind}-notice`);
+
+  it('voice: a drop keeps the mic, shows the attempt, and resends format and current parameters', async () => {
+    const onError = vi.fn();
+    const tree = (viewParameters: unknown) => (
+      <ConnectionProvider>
+        <Probe />
+        <Session View={LiveVoiceView} parameters={viewParameters as never} onError={onError} />
+      </ConnectionProvider>
+    );
+    const { rerender } = render(tree({ pitch_cents: 0 }));
+    await waitFor(() => expect(connection.status).toBe('online'));
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    act(() => latestSocket().ready());
+    vi.useFakeTimers();
+    // Retuned after the first connect: the reconnect must send this, not the original.
+    rerender(tree({ pitch_cents: -700 }));
+
+    act(() => latestSocket().drop());
+    expect(notice('voice')).toHaveTextContent('Connection lost — reconnecting… (attempt 1 of 7)');
+    expect(screen.getByTestId('live-voice-status')).toHaveTextContent('Connecting');
+    expect(onError).not.toHaveBeenCalled();
+    expect(micStop).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const second = latestSocket();
+    act(() => second.ready());
+    const frames = sentText(second);
+    expect(frames[0]).toEqual({ type: 'format', sample_rate: 48000 });
+    expect(frames[1]).toMatchObject({ type: 'parameters', parameters: { pitch_cents: -700 } });
+    expect(notice('voice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-voice-status')).toHaveTextContent('live');
+  });
+
+  it('voice: backs off 1, 2, 4, 8, 8, 8, 8 s, then stops with the lost message and frees the mic', async () => {
+    const { onError } = await startLive(LiveVoiceView);
+    act(() => latestSocket().drop());
+    for (const [index, delay] of [1000, 2000, 4000, 8000, 8000, 8000, 8000].entries()) {
+      const before = FakeWebSocket.instances.length;
+      await act(() => vi.advanceTimersByTimeAsync(delay - 1));
+      expect(FakeWebSocket.instances).toHaveLength(before);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(FakeWebSocket.instances).toHaveLength(before + 1);
+      expect(onError).not.toHaveBeenCalled();
+      // The attempt fails: the browser reports a socket error, then closes.
+      act(() => {
+        latestSocket().onerror?.();
+        latestSocket().drop();
+      });
+      if (index < 6) {
+        expect(notice('voice')).toHaveTextContent(`(attempt ${index + 2} of 7)`);
+      }
+    }
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('Connection to the phone was lost.');
+    expect(micStop).toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(FakeWebSocket.instances).toHaveLength(8);
+  });
+
+  it('voice: Stop during the backoff cancels further attempts and frees the mic', async () => {
+    await startLive(LiveVoiceView);
+    act(() => latestSocket().drop());
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(micStop).toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('voice: a close after a fatal error frame stops without reconnecting', async () => {
+    const { onError } = await startLive(LiveVoiceView);
+    const socket = latestSocket();
+    act(() => {
+      socket.onmessage?.({
+        data: JSON.stringify({ type: 'error', message: 'Another client is already streaming voice.' }),
+      } as MessageEvent);
+      socket.drop();
+    });
+    expect(onError).toHaveBeenCalledWith('Another client is already streaming voice.');
+    expect(micStop).toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('face: a drop keeps the camera and resumes frames and parameters on the new socket', async () => {
+    const { onError } = await startLive(LiveFaceView);
+    const first = latestSocket();
+    // A frame is in flight when the connection drops; it is never answered.
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(first.mediaFrames).toBe(1);
+    act(() => first.drop());
+    expect(notice('face')).toHaveTextContent('(attempt 1 of 7)');
+    expect(cameraTrack.stop).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const second = latestSocket();
+    expect(second).not.toBe(first);
+    act(() => second.ready());
+    expect(sentText(second)[0]).toEqual({ type: 'parameters', parameters: {} });
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(second.mediaFrames).toBeGreaterThan(0);
+    expect(notice('face')).not.toBeInTheDocument();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('face: gives up after seven failed attempts and releases the camera', async () => {
+    const { onError } = await startLive(LiveFaceView);
+    act(() => latestSocket().drop());
+    for (const delay of [1000, 2000, 4000, 8000, 8000, 8000, 8000]) {
+      await act(() => vi.advanceTimersByTimeAsync(delay));
+      act(() => latestSocket().drop());
+    }
+    expect(onError).toHaveBeenCalledWith('Connection to the phone was lost.');
+    expect(cameraTrack.stop).toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(8);
+  });
+
+  const refuse = (socket: FakeWebSocket, message: string) =>
+    act(() => {
+      socket.onmessage?.({ data: JSON.stringify({ type: 'error', message }) } as MessageEvent);
+      socket.drop();
+    });
+
+  it('voice: a reconnect refused as slot-taken keeps backing off and resumes once the slot frees', async () => {
+    // After a silent drop the phone holds the dead session's slot until its
+    // 30 s idle reap, so early attempts are refused.
+    const { onError } = await startLive(LiveVoiceView);
+    act(() => latestSocket().drop());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    refuse(latestSocket(), 'Another client is already streaming voice.');
+    expect(notice('voice')).toHaveTextContent('(attempt 2 of 7)');
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    refuse(latestSocket(), 'Another client is already streaming voice.');
+    expect(notice('voice')).toHaveTextContent('(attempt 3 of 7)');
+    expect(onError).not.toHaveBeenCalled();
+    expect(micStop).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(FakeWebSocket.instances).toHaveLength(4);
+    const resumed = latestSocket();
+    act(() => resumed.ready());
+    expect(sentText(resumed)[0]).toEqual({ type: 'format', sample_rate: 48000 });
+    expect(screen.getByTestId('live-voice-status')).toHaveTextContent('live');
+    expect(notice('voice')).not.toBeInTheDocument();
+  });
+
+  it('voice: the first connect refused as slot-taken still stops at once', async () => {
+    const onError = vi.fn();
+    await renderConnected(<Session View={LiveVoiceView} onError={onError} />);
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    vi.useFakeTimers();
+    refuse(latestSocket(), 'Another client is already streaming voice.');
+    expect(onError).toHaveBeenCalledWith('Another client is already streaming voice.');
+    expect(micStop).toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("face: gives up with the phone's refusal when every attempt is refused, and releases the camera", async () => {
+    const { onError } = await startLive(LiveFaceView);
+    act(() => latestSocket().drop());
+    for (const delay of [1000, 2000, 4000, 8000, 8000, 8000, 8000]) {
+      await act(() => vi.advanceTimersByTimeAsync(delay));
+      refuse(latestSocket(), 'Another client is already streaming face.');
+    }
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith('Another client is already streaming face.');
+    expect(cameraTrack.stop).toHaveBeenCalled();
+  });
+
+  it('face: the panel greying out during the backoff stops the session', async () => {
+    const tree = (unavailable: boolean) => (
+      <ConnectionProvider>
+        <Probe />
+        <CapabilityGate unavailable={unavailable}>
+          <Session View={LiveFaceView} onError={() => {}} />
+        </CapabilityGate>
+      </ConnectionProvider>
+    );
+    const { rerender } = render(tree(false));
+    await waitFor(() => expect(connection.status).toBe('online'));
+    await waitFor(() => expect(FakeWebSocket.instances.length).toBe(1));
+    act(() => latestSocket().ready());
+    vi.useFakeTimers();
+    act(() => latestSocket().drop());
+
+    rerender(tree(true));
+    expect(screen.getByText('stopped')).toBeInTheDocument();
+    expect(cameraTrack.stop).toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+});

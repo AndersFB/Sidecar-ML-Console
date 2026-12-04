@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { INVALID_ADDRESS_MESSAGE, LiveSocket, liveSocketUrl, streamUrl } from '../api/liveStream';
+import {
+  INVALID_ADDRESS_MESSAGE,
+  liveSocketUrl,
+  reconnectingNotice,
+  ReconnectingLiveSocket,
+  streamUrl,
+} from '../api/liveStream';
 import { BROADCAST_REFUSED_MESSAGE, useReleaseOnUnmount } from '../utils/broadcast';
 import type { FaceParameters } from '../api/types';
 import { useConnection } from '../state/ConnectionContext';
@@ -41,7 +47,7 @@ export function LiveFaceView({
   const { videoRef, ready: cameraReady, error: cameraError, devices, deviceId, setDeviceId } =
     useCamera();
 
-  const socketRef = useRef<LiveSocket | null>(null);
+  const socketRef = useRef<ReconnectingLiveSocket | null>(null);
   const pendingRef = useRef(0);
   const outputRef = useRef<HTMLImageElement>(null);
   const objectUrlRef = useRef<string | null>(null);
@@ -54,6 +60,10 @@ export function LiveFaceView({
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  // A reconnect resends the parameters as they are now, not as they were at
+  // the first connect.
+  const parametersRef = useRef(parameters);
+  parametersRef.current = parameters;
 
   useCloseWhenHidden(containerRef, onClose);
 
@@ -72,18 +82,22 @@ export function LiveFaceView({
       onErrorRef.current(INVALID_ADDRESS_MESSAGE);
       return;
     }
-    let errored = false;
     let disposed = false;
-    let lastServerError: string | null = null;
     setNotice(null);
-    const socket = new LiveSocket(socketUrl, {
+    // Survives a dropped connection: the camera keeps running and the session
+    // resumes on a new socket.
+    const socket = new ReconnectingLiveSocket(socketUrl, {
       onReady: () => {
-        socket.send({ type: 'parameters', parameters });
+        // A frame left in flight on the dropped socket is never answered on
+        // the new one; without this the capture loop would wait forever.
+        pendingRef.current = 0;
+        // A reconnected socket starts from scratch on the phone.
+        socket.send({ type: 'parameters', parameters: parametersRef.current });
+        setNotice(null);
         setLive(true);
       },
       onMedia: (data) => {
         pendingRef.current = 0;
-        lastServerError = null;
         setNotice(null);
         const url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
         // Each frame pins its blob until revoked; release the one it replaces.
@@ -91,28 +105,26 @@ export function LiveFaceView({
         objectUrlRef.current = url;
         if (outputRef.current) outputRef.current.src = url;
       },
-      onError: (message) => {
-        errored = true;
-        pendingRef.current = 0;
-        onErrorRef.current(message);
-      },
       // Not fatal: the phone keeps the stream open after reporting a bad
       // control frame, so show it and keep running. If the phone does end the
-      // session, the close below reports this message as the reason.
+      // session, the socket stops with this message as the reason.
       onServerError: (message) => {
-        lastServerError = message;
         // A rejected frame is answered with this instead of media: free the
         // slot, or the capture loop waits for a reply that never comes.
         pendingRef.current = 0;
         setNotice(message);
       },
-      onClose: () => {
+      onReconnecting: (attempt) => {
+        pendingRef.current = 0;
         setLive(false);
-        // Closed by the phone or the network: without this the view sat on
-        // "Connecting…" forever with the camera still on.
-        if (!errored && !disposed) {
-          onErrorRef.current(lastServerError ?? 'Connection to the phone was lost.');
-        }
+        setNotice(reconnectingNotice(attempt));
+      },
+      // Closed for good (by the phone, or every reconnect failed): without
+      // this the view sat on "Connecting…" forever with the camera still on.
+      onStop: (message) => {
+        pendingRef.current = 0;
+        setLive(false);
+        if (!disposed) onErrorRef.current(message);
       },
     });
     socketRef.current = socket;
