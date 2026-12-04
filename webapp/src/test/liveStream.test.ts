@@ -8,6 +8,7 @@ import {
   RECONNECT_DELAYS_MS,
   streamUrl,
   voiceParametersMessage,
+  faceParametersMessage,
 } from '../api/liveStream';
 import { floatToPcm16, pcm16ToFloat } from '../utils/pcm';
 
@@ -367,5 +368,26 @@ describe('voiceParametersMessage', () => {
     const frame = voiceParametersMessage({ ...base, reverb: 0.35, reverb_preset: 'largeRoom' });
     expect(frame.parameters.reverb_preset).toBe('largeRoom');
     expect(frame.parameters.distortion_preset).toBeNull();
+  });
+});
+
+/**
+ * `/v1/face/stream` merges the same way, so an unset style must go out as an
+ * explicit null or a previous preset's style would stick on the phone.
+ */
+describe('faceParametersMessage', () => {
+  const base = {
+    eye_size: 0.75, nose_width: -0.4, mouth_size: 0.35, chin_length: 0, face_width: 0, swirl: 0,
+    smoothing: 0, warmth: 0, brightness: 0, saturation: 0,
+    style_amount: 1, mask_to_face: true, mask_feather: 0.5, mask_expand: 0.08,
+  };
+
+  it('sends an unset style as an explicit null and every other field as is', () => {
+    const frame = JSON.parse(JSON.stringify(faceParametersMessage(base)));
+    expect(frame).toEqual({ type: 'parameters', parameters: { ...base, style: null } });
+  });
+
+  it('keeps a style that is set', () => {
+    expect(faceParametersMessage({ ...base, style: 'comic' }).parameters.style).toBe('comic');
   });
 });

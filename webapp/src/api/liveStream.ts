@@ -1,6 +1,6 @@
 import { joinUrl, type ApiConfig } from './client';
 import { log } from '../utils/log';
-import type { VoiceParameters } from './types';
+import type { FaceParameters, VoiceParameters } from './types';
 
 /**
  * Client for the phone's live routes.
@@ -76,6 +76,22 @@ export function voiceParametersMessage(parameters: VoiceParameters) {
       distortion_preset: parameters.distortion_preset ?? null,
       reverb_preset: parameters.reverb_preset ?? null,
     },
+  };
+}
+
+/**
+ * The `parameters` control frame for `/v1/face/stream`.
+ *
+ * Same merge rules as the voice stream: a key the frame leaves out keeps its
+ * current value on the phone, and only an explicit `null` resets it. The
+ * console always sends the whole set, so an unset `style` goes out as `null` —
+ * otherwise switching from a styled preset (Cartoon) to an unstyled one would
+ * leave the old style active on the phone.
+ */
+export function faceParametersMessage(parameters: FaceParameters) {
+  return {
+    type: 'parameters',
+    parameters: { ...parameters, style: parameters.style ?? null },
   };
 }
 
