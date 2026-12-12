@@ -14,6 +14,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import httpx
 from loguru import logger
@@ -184,8 +185,8 @@ class EntityTextTest(unittest.TestCase):
             entity_text("😀x", {"start": 1, "end": 3})
 
 
-def _client(handler) -> SidecarClient:
-    phone = SidecarClient("http://phone.test")
+def _client(handler, retries: int = 0) -> SidecarClient:
+    phone = SidecarClient("http://phone.test", retries=retries)
     phone._client = httpx.Client(
         base_url="http://phone.test", transport=httpx.MockTransport(handler)
     )
@@ -266,6 +267,117 @@ class ChatStreamErrorTest(unittest.TestCase):
             with self.subTest(code=code):
                 error = self._stream_error(code)
                 self.assertEqual((error.status, error.code), (status, code))
+
+
+class Script:
+    """Answers each request with the next canned response, recording requests."""
+
+    def __init__(self, *responses: httpx.Response) -> None:
+        self.responses = list(responses)
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.responses.pop(0)
+
+
+def _busy(retry_after: str | None = "3") -> httpx.Response:
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return httpx.Response(429, headers=headers, json=_envelope("busy"))
+
+
+def _ok() -> httpx.Response:
+    return httpx.Response(200, json={"status": "ok"})
+
+
+SSE = (
+    'data: {"choices":[{"index":0,"delta":{"content":"Hi"}}]}\n\n'
+    "data: [DONE]\n\n"
+)
+
+
+@mock.patch("client.time.sleep")
+class BusyRetryTest(unittest.TestCase):
+    def test_retries_after_retry_after_then_succeeds(self, sleep) -> None:
+        script = Script(_busy("3"), _busy("3"), _ok())
+        phone = _client(script, retries=2)
+        self.assertEqual(phone.health(), {"status": "ok"})
+        self.assertEqual(sleep.call_args_list, [mock.call(3.0), mock.call(3.0)])
+        self.assertEqual(len(script.requests), 3)
+
+    def test_resends_the_same_body(self, sleep) -> None:
+        script = Script(_busy("1"), _ok())
+        phone = _client(script, retries=1)
+        phone.embed_text("a", "b")
+        first, second = script.requests
+        self.assertEqual((first.method, first.url, first.content),
+                         (second.method, second.url, second.content))
+
+    def test_raises_once_retries_run_out(self, sleep) -> None:
+        phone = _client(Script(_busy(), _busy()), retries=1)
+        with self.assertRaises(SidecarError) as caught:
+            phone.health()
+        self.assertEqual((caught.exception.status, caught.exception.code), (429, "busy"))
+        self.assertEqual(sleep.call_count, 1)
+
+    def test_no_retry_by_default(self, sleep) -> None:
+        script = Script(_busy(), _ok())
+        phone = _client(script)
+        with self.assertRaises(SidecarError):
+            phone.health()
+        sleep.assert_not_called()
+        self.assertEqual(len(script.requests), 1)
+
+    def test_missing_retry_after_waits_5_s(self, sleep) -> None:
+        phone = _client(Script(_busy(None), _ok()), retries=1)
+        phone.health()
+        sleep.assert_called_once_with(5.0)
+
+    def test_long_retry_after_is_capped(self, sleep) -> None:
+        phone = _client(Script(_busy("600"), _ok()), retries=1)
+        phone.health()
+        sleep.assert_called_once_with(30.0)
+
+    def test_other_errors_are_not_retried(self, sleep) -> None:
+        for response in (
+            httpx.Response(503, json=_envelope("capability_unavailable")),
+            httpx.Response(429, text="rate limited by a proxy"),
+        ):
+            with self.subTest(status=response.status_code):
+                script = Script(response, _ok())
+                with self.assertRaises(SidecarError):
+                    _client(script, retries=3).health()
+                self.assertEqual(len(script.requests), 1)
+        sleep.assert_not_called()
+
+    def test_chat_stream_retries_a_busy_before_the_first_byte(self, sleep) -> None:
+        stream = httpx.Response(200, headers={"Content-Type": "text/event-stream"}, text=SSE)
+        script = Script(_busy("2"), stream)
+        phone = _client(script, retries=1)
+        self.assertEqual(list(phone.chat_stream("hi")), ["Hi"])
+        sleep.assert_called_once_with(2.0)
+        self.assertEqual(len(script.requests), 2)
+
+    def test_chat_stream_never_retries_after_bytes_arrived(self, sleep) -> None:
+        frames = (
+            'data: {"choices":[{"index":0,"delta":{"content":"Hi"}}]}\n\n'
+            f"data: {json.dumps(_envelope('busy'))}\n\n"
+        )
+        stream = httpx.Response(200, headers={"Content-Type": "text/event-stream"}, text=frames)
+        script = Script(stream, _ok())
+        phone = _client(script, retries=3)
+        received: list[str] = []
+        with self.assertRaises(SidecarError) as caught:
+            for delta in phone.chat_stream("hi"):
+                received.append(delta)
+        self.assertEqual(received, ["Hi"])
+        self.assertEqual(caught.exception.code, "busy")
+        self.assertEqual(len(script.requests), 1)
+        sleep.assert_not_called()
+
+    def test_negative_retries_rejected(self, sleep) -> None:
+        with self.assertRaises(ValueError):
+            SidecarClient("http://phone.test", retries=-1)
 
 
 if __name__ == "__main__":

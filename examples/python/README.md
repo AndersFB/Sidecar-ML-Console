@@ -45,6 +45,13 @@ If you enabled auth in the app's Settings, pass the token:
 `SidecarClient(url, token="…")`, `--token`/`SIDECAR_TOKEN` for the CLIs,
 or `api_key="<token>"` with the OpenAI SDK.
 
+When the phone is busy with another request it answers `429 busy`. Pass
+`SidecarClient(url, retries=2)` to have the client wait the phone's
+`Retry-After` (5 s if missing, at most 30 s) and resend, up to that many times.
+The default `retries=0` raises the error straight away. Other errors are never
+retried, and a streamed chat or broadcast is retried only before any of it
+has arrived.
+
 Offline tests for the client and the proxy (no phone needed, no extra packages):
 `python -m unittest test_client test_proxy`.
 
