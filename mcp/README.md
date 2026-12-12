@@ -137,6 +137,9 @@ The server starts fine with no phone reachable — `sidecar_discover` and
   return a preview (use `save_path` for the full vector), OCR returns text unless
   you ask for `include_lines`, faces omit landmarks unless you ask.
 - Chat streaming is not exposed — an MCP tool result is a single payload.
+- When the phone answers `429 busy`, the server waits its `Retry-After` (5 s if
+  missing, at most 10 s) and resends once. A second busy reaches the agent as
+  an error that says to retry in about 5 s.
 
 ## Tests
 

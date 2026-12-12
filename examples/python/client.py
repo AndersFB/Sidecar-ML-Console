@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import base64
 import math
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -147,10 +149,33 @@ def _elapsed(response: httpx.Response) -> str:
         return ""
 
 
+# Wait used for a 429 `busy` that carries no usable `Retry-After`, and the
+# ceiling on any wait, so a bad header cannot stall the caller for minutes.
+DEFAULT_RETRY_AFTER = 5.0
+MAX_RETRY_AFTER = 30.0
+
+
 class SidecarClient:
+    """`retries`: how many times to resend a request the phone answered with
+    `429 busy`, sleeping its `Retry-After` (5 s when absent, at most 30 s)
+    first. 0 (the default) raises the `SidecarError` straight away. Every
+    one-shot route is stateless, so resending is safe; a streamed chat or
+    broadcast is retried only while no byte of it has arrived. No other error
+    is retried — a `503 capability_unavailable` will not fix itself in seconds.
+    """
+
     # Above the phone's 120 s request timeout, so its JSON 504 `timeout`
     # arrives as a SidecarError instead of a client-side ReadTimeout.
-    def __init__(self, base_url: str, token: str | None = None, timeout: float = 180.0):
+    def __init__(
+        self,
+        base_url: str,
+        token: str | None = None,
+        timeout: float = 180.0,
+        retries: int = 0,
+    ):
+        if retries < 0:
+            raise ValueError("retries must be 0 or more")
+        self.retries = retries
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"), headers=headers, timeout=timeout
@@ -174,18 +199,66 @@ class SidecarClient:
         logger.info(f"{label} → {response.status_code}{_elapsed(response)}")
         return response.json()
 
+    def _wait_to_retry(self, error: SidecarError, attempt: int, label: str) -> bool:
+        """Sleep before resending if `error` is a `429 busy` and retries remain."""
+        if error.status != 429 or error.code != "busy" or attempt >= self.retries:
+            return False
+        delay = min(
+            DEFAULT_RETRY_AFTER if error.retry_after is None else error.retry_after,
+            MAX_RETRY_AFTER,
+        )
+        logger.info(
+            f"{label}: phone busy, retry {attempt + 1}/{self.retries} in {delay:g}s"
+        )
+        time.sleep(delay)
+        return True
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        """Send, check, and resend on `429 busy` while `retries` allow. Every
+        body here is bytes or JSON (never a one-shot iterator), so it resends."""
+        attempt = 0
+        while True:
+            try:
+                return self._check(self._client.request(method, path, **kwargs))
+            except SidecarError as error:
+                if not self._wait_to_retry(error, attempt, f"{method} {path}"):
+                    raise
+            attempt += 1
+
+    @contextmanager
+    def _stream(self, method: str, path: str, **kwargs: Any) -> Iterator[httpx.Response]:
+        """Open a streamed response, resending on `429 busy` only while no
+        byte of the stream has arrived — an error status answers before the
+        body. An in-band error after the first byte is never retried."""
+        attempt = 0
+        while True:
+            with self._client.stream(method, path, **kwargs) as response:
+                if not response.is_error:
+                    yield response
+                    return
+                response.read()
+                try:
+                    self._check(response)
+                except SidecarError as caught:
+                    error = caught
+            # Wait outside the `with`, so the failed response's connection is
+            # released before the back-off rather than held through it.
+            if not self._wait_to_retry(error, attempt, f"{method} {path}"):
+                raise error
+            attempt += 1
+
     def _post_file(self, path: str, file: str | Path, content_type: str, params: dict | None = None) -> Any:
         data = Path(file).read_bytes()
-        response = self._client.post(
-            path, content=data, params=params or {}, headers={"Content-Type": content_type}
+        return self._request(
+            "POST", path, content=data, params=params or {},
+            headers={"Content-Type": content_type},
         )
-        return self._check(response)
 
     def _post_json(self, path: str, body: dict) -> Any:
-        return self._check(self._client.post(path, json=body))
+        return self._request("POST", path, json=body)
 
     def _get(self, path: str, params: dict | None = None) -> Any:
-        return self._check(self._client.get(path, params=params or {}))
+        return self._request("GET", path, params=params or {})
 
     # ---------------------------------------------------------------- server
 
@@ -361,12 +434,11 @@ class SidecarClient:
             body["preset"] = preset
         if parameters:
             body["parameters"] = parameters
-        result = self._check(
-            self._client.post(
-                "/v1/face/transform",
-                json=body,
-                params=_options(**{**(overrides or {}), "format": format}),
-            )
+        result = self._request(
+            "POST",
+            "/v1/face/transform",
+            json=body,
+            params=_options(**{**(overrides or {}), "format": format}),
         )
         if out:
             Path(out).write_bytes(base64.b64decode(result["result"]["data_base64"]))
@@ -401,10 +473,8 @@ class SidecarClient:
             body["preset"] = preset
         if parameters:
             body["parameters"] = parameters
-        result = self._check(
-            self._client.post(
-                "/v1/voice/transform", json=body, params=_options(**(overrides or {}))
-            )
+        result = self._request(
+            "POST", "/v1/voice/transform", json=body, params=_options(**(overrides or {}))
         )
         wav = base64.b64decode(result["data_base64"])
         if out:
@@ -480,10 +550,7 @@ class SidecarClient:
         logger.info(f"GET {path} (stream)")
         handle = Path(out).open("wb") if out else None
         try:
-            with self._client.stream("GET", path, params=params, timeout=None) as response:
-                if response.is_error:
-                    response.read()
-                    self._check(response)
+            with self._stream("GET", path, params=params, timeout=None) as response:
                 for chunk in response.iter_bytes():
                     if handle:
                         handle.write(chunk)
@@ -588,12 +655,9 @@ class SidecarClient:
             {"role": "user", "content": prompt}
         ]
         logger.info("POST /v1/chat/completions (stream)")
-        with self._client.stream(
+        with self._stream(
             "POST", "/v1/chat/completions", json={"messages": messages, "stream": True}
         ) as response:
-            if response.is_error:
-                response.read()
-                self._check(response)
             for line in response.iter_lines():
                 if not line.startswith("data: "):
                     continue

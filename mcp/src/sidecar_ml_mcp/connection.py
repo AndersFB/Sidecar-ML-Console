@@ -8,8 +8,10 @@ message reaches the agent verbatim.
 
 from __future__ import annotations
 
+import asyncio
+import math
 import time
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 import httpx
 from fastmcp.exceptions import ToolError
@@ -26,6 +28,14 @@ CONNECT_TIMEOUT = 5.0
 # to true once a model finishes downloading), so the cache has to expire.
 CAPABILITY_TTL = 30.0
 
+# One resend after a `429 busy`: the phone's queue frees up within seconds, and
+# an agent gains nothing from a raw "busy" it would retry anyway. The wait is
+# the phone's `Retry-After` (5 s when absent), capped so a tool call never
+# stalls long; a second busy goes back to the agent with the usual advice.
+BUSY_RETRIES = 1
+DEFAULT_RETRY_AFTER = 5.0
+MAX_RETRY_AFTER = 10.0
+
 
 class Connection:
     """Holds the shared `httpx.AsyncClient` and the cached capability list."""
@@ -36,12 +46,15 @@ class Connection:
         token: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
         # Injectable so tests can drive a fake phone without a real socket.
         self._transport = transport
+        # Injectable so tests can skip the busy-retry wait.
+        self._sleep = sleep
         self._client = self._build()
         self._capabilities: list[dict] | None = None
         self._fetched_at = 0.0
@@ -144,21 +157,33 @@ class Connection:
             "set the address."
         )
 
+    async def _send(self, method: str, path: str, **kwargs: Any) -> Any:
+        """Send and check, resending once after a `429 busy`. Every body here
+        is bytes or JSON, so the resend carries the same request."""
+        attempt = 0
+        while True:
+            try:
+                response = await self._client.request(method, path, **kwargs)
+            except httpx.HTTPError as exc:
+                raise self._unreachable(exc) from exc
+            if attempt < BUSY_RETRIES and _is_busy(response):
+                delay = _retry_delay(response)
+                logger.info(
+                    f"{method} {response.request.url.path} → 429 busy, "
+                    f"retrying in {delay:g}s"
+                )
+                await self._sleep(delay)
+                attempt += 1
+                continue
+            return self._check(response)
+
     async def get(self, path: str, params: dict | None = None) -> Any:
-        try:
-            response = await self._client.get(path, params=_clean(params))
-        except httpx.HTTPError as exc:
-            raise self._unreachable(exc) from exc
-        return self._check(response)
+        return await self._send("GET", path, params=_clean(params))
 
     async def post_json(self, path: str, body: dict, params: dict | None = None) -> Any:
-        try:
-            response = await self._client.post(
-                path, json=_clean(body), params=_clean(params)
-            )
-        except httpx.HTTPError as exc:
-            raise self._unreachable(exc) from exc
-        return self._check(response)
+        return await self._send(
+            "POST", path, json=_clean(body), params=_clean(params)
+        )
 
     async def post_raw(
         self,
@@ -168,16 +193,13 @@ class Connection:
         params: dict | None = None,
     ) -> Any:
         """Post binary as the raw request body — the phone takes no multipart."""
-        try:
-            response = await self._client.post(
-                path,
-                content=data,
-                params=_clean(params),
-                headers={"Content-Type": content_type},
-            )
-        except httpx.HTTPError as exc:
-            raise self._unreachable(exc) from exc
-        return self._check(response)
+        return await self._send(
+            "POST",
+            path,
+            content=data,
+            params=_clean(params),
+            headers={"Content-Type": content_type},
+        )
 
     # -------------------------------------------------------- capabilities
 
@@ -220,3 +242,24 @@ class Connection:
 def _clean(mapping: dict | None) -> dict:
     """Drop None values — the API omits absent fields rather than sending null."""
     return {k: v for k, v in (mapping or {}).items() if v is not None}
+
+
+def _is_busy(response: httpx.Response) -> bool:
+    """True for the phone's own `429 busy` envelope (not a proxy's bare 429)."""
+    if response.status_code != 429:
+        return False
+    try:
+        return response.json()["error"]["code"] == "busy"
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def _retry_delay(response: httpx.Response) -> float:
+    """`Retry-After` in seconds (5 s when absent or unusable), capped at 10 s."""
+    try:
+        value = float(response.headers.get("retry-after", ""))
+    except ValueError:
+        value = DEFAULT_RETRY_AFTER
+    if not math.isfinite(value) or value < 0:
+        value = DEFAULT_RETRY_AFTER
+    return min(value, MAX_RETRY_AFTER)
