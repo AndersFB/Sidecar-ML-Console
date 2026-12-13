@@ -4,7 +4,7 @@ import type { Voice } from '../api/types';
 import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
-import { usePersistentState } from '../utils/usePersistentState';
+import { isNumberIn, usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -16,7 +16,7 @@ export function SpeakPanel() {
   );
   const [voices, setVoices] = useState<Voice[]>([]);
   const [voice, setVoice] = usePersistentState('sidecar.speak.voice', '');
-  const [rate, setRate] = usePersistentState('sidecar.speak.rate', 0.5);
+  const [rate, setRate] = usePersistentState('sidecar.speak.rate', 0.5, isNumberIn(0.2, 0.8));
   const [audioUrl, setAudio] = useStoredMediaUrl('sidecar.speak.audio');
   const [duration, setDuration] = useStoredState<number | null>('sidecar.speak.duration', null);
   const { busy, run: request, invalidate } = useLatestRequest();

@@ -4,7 +4,7 @@ import { ImageDropzone, revivePickedImage, type PickedImage } from '../component
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
-import { usePersistentState } from '../utils/usePersistentState';
+import { isOneOf, usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -15,7 +15,11 @@ export function SubjectMaskPanel() {
     null,
     revivePickedImage,
   );
-  const [mode, setMode] = usePersistentState<'cutout' | 'mask'>('sidecar.subjectmask.mode', 'cutout');
+  const [mode, setMode] = usePersistentState<'cutout' | 'mask'>(
+    'sidecar.subjectmask.mode',
+    'cutout',
+    isOneOf<'cutout' | 'mask'>(['cutout', 'mask']),
+  );
   const [resultUrl, setResult] = useStoredMediaUrl('sidecar.subjectmask.result');
   const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
