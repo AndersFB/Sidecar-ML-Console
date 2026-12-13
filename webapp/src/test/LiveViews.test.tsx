@@ -273,6 +273,34 @@ describe('broadcast views', () => {
     expect(element).not.toHaveAttribute('src');
   });
 
+  it.each(cases)('%s: changing the preset requests the new stream once', async (_name, View, testId) => {
+    // Before, the old src's cleanup stripped the new src off the same element
+    // and the setup put it back: the phone saw the new stream requested,
+    // dropped and requested again, and its one slot could answer 409.
+    const tree = (preset: string) => (
+      <ConnectionProvider>
+        <Probe />
+        <View preset={preset} onError={() => {}} onClose={() => {}} />
+      </ConnectionProvider>
+    );
+    const { rerender } = render(tree('robot'));
+    await waitFor(() => expect(connection.status).toBe('online'));
+    const removed: Element[] = [];
+    const remove = Element.prototype.removeAttribute;
+    vi.spyOn(Element.prototype, 'removeAttribute').mockImplementation(function (this: Element, name: string) {
+      if (name === 'src') removed.push(this);
+      return remove.call(this, name);
+    });
+    const before = screen.getByTestId(testId);
+    rerender(tree('chipmunk'));
+    const element = screen.getByTestId(testId);
+    expect(element.getAttribute('src')).toMatch(/preset=chipmunk/);
+    expect(removed).not.toContain(element);
+    // ...and the old stream's element let go of its connection.
+    expect(removed).toContain(before);
+    expect(before).not.toHaveAttribute('src');
+  });
+
   it.each(cases)('%s: an unusable address shows nothing instead of crashing', (_name, View, testId) => {
     localStorage.setItem('sidecar.baseUrl', 'ftp://x');
     server.use(http.get(/^ftp:/, () => HttpResponse.error()));

@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 
 /** Shown when the phone answers a broadcast with an error (403, 409) or drops it. */
 export const BROADCAST_REFUSED_MESSAGE =
@@ -33,7 +33,10 @@ export function useReleaseOnUnmount(
   ref: RefObject<HTMLImageElement | HTMLMediaElement | null>,
   src: string | null,
 ): void {
-  useEffect(() => {
+  // A layout effect: its cleanup runs in the same commit that swaps in a new
+  // element (key={src}), so the old connection is dropped right away rather
+  // than after paint, while the new one is already asking for the one slot.
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element || !src) return undefined;
     if (element.getAttribute('src') !== src) element.setAttribute('src', src);

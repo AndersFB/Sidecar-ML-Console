@@ -304,6 +304,9 @@ export function FaceBroadcastView({
     <div className="flex flex-col gap-2">
       {src && (
         <img
+          // A new element per src (see VoiceBroadcastView): one request per
+          // preset change instead of three against the one broadcast slot.
+          key={src}
           ref={mediaRef}
           src={src}
           alt="Live camera from the phone"

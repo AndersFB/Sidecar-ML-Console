@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AudioInput } from '../components/AudioInput';
 import { ImageDropzone } from '../components/ImageDropzone';
@@ -30,5 +30,23 @@ describe('file inputs can pick the same file twice', () => {
     await userEvent.upload(input, file);
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ file }));
     expect(input.value).toBe('');
+  });
+});
+
+describe('ImageDropzone accepts iPhone photos without a MIME type', () => {
+  // Chrome/Firefox on Windows and Linux report .heic files with type "";
+  // the drop was ignored with no message although the phone decodes HEIC.
+  it('takes a dropped .heic with an empty type, still skips non-images', () => {
+    const onPick = vi.fn();
+    render(<ImageDropzone onPick={onPick} />);
+    const zone = screen.getByTestId('image-input').parentElement as HTMLElement;
+    const heic = new File(['ftypheic'], 'IMG_0001.HEIC', { type: '' });
+    fireEvent.drop(zone, { dataTransfer: { files: [heic] } });
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ file: heic }));
+
+    onPick.mockClear();
+    fireEvent.drop(zone, { dataTransfer: { files: [new File(['x'], 'notes.txt', { type: '' })] } });
+    fireEvent.drop(zone, { dataTransfer: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] } });
+    expect(onPick).not.toHaveBeenCalled();
   });
 });
