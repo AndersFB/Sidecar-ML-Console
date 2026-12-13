@@ -137,7 +137,9 @@ export function VoiceFxPanel() {
         api.voiceRespeak(
           config,
           audio,
-          voice || undefined,
+          // Only a voice the menu shows (see SpeakPanel): a saved one the
+          // phone no longer has was sent under "Default voice" → 400.
+          voices.some((item) => item.identifier === voice) ? voice : undefined,
           locale || undefined,
           parameters,
         ),

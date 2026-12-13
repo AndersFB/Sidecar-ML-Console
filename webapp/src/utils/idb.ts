@@ -4,16 +4,32 @@ const STORE = 'kv';
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  const opened: Promise<IDBDatabase> = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // A connection the browser closes (Safari in the background, site data
+      // cleared) or another tab upgrading was cached for good: every later
+      // transaction threw and saving silently stopped until a reload.
+      const forget = () => {
+        if (dbPromise === opened) dbPromise = null;
+      };
+      db.onclose = forget;
+      db.onversionchange = () => {
+        db.close();
+        forget();
+      };
+      resolve(db);
+    };
     request.onerror = () => {
       dbPromise = null;
       reject(request.error);
     };
   });
-  return dbPromise;
+  dbPromise = opened;
+  return opened;
 }
 
 function withStore<T>(
@@ -23,9 +39,14 @@ function withStore<T>(
   return openDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const request = run(db.transaction(STORE, mode).objectStore(STORE));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        const tx = db.transaction(STORE, mode);
+        const request = run(tx.objectStore(STORE));
+        // Settled by the transaction, not the request: a put can succeed and
+        // its transaction still abort (quota exceeded on a big Blob), and the
+        // write was then reported as saved.
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error ?? request.error);
+        tx.onerror = () => reject(tx.error ?? request.error);
       }),
   );
 }
