@@ -55,7 +55,10 @@ export function SpeakPanel() {
     if (!text.trim()) return;
     setError(null);
     await request(
-      () => api.speak(config, text, voice || undefined, rate),
+      // Only a voice the list shows: a saved one is checked when the list
+      // loads, so before that (or if it failed) the menu says "Default voice"
+      // while the saved id was still sent — a 400 for a voice now gone.
+      () => api.speak(config, text, voices.some((item) => item.identifier === voice) ? voice : undefined, rate),
       (envelope) => {
         setAudio(audioEnvelopeToBlob(envelope));
         setDuration(envelope.duration_s);
