@@ -134,6 +134,18 @@ class ClientOptionsTest(unittest.TestCase):
         self.assertEqual(self.recorder.body["parameters"], {"reverb_preset": "cathedral"})
         self.assertEqual(self.recorder.query, {"pitch_cents": "-200"})
 
+    def test_empty_parameters_are_sent_because_they_replace_the_preset(self) -> None:
+        self.phone.face_transform(self.media, preset="cartoon", parameters={})
+        self.assertEqual(self.recorder.body["parameters"], {})
+        self.phone.voice_transform(self.media, preset="giant", parameters={})
+        self.assertEqual(self.recorder.body["parameters"], {})
+
+    def test_classify_min_confidence_is_query(self) -> None:
+        self.phone.classify(self.media, top_k=3, min_confidence=0.2)
+        self.assertEqual(self.recorder.query, {"top_k": "3", "min_confidence": "0.2"})
+        self.phone.classify(self.media)
+        self.assertEqual(self.recorder.query, {"top_k": "10"})
+
     def test_face_transform_parameters_and_overrides(self) -> None:
         self.phone.face_transform(
             self.media, parameters={"mask_feather": 0.4}, overrides={"eye_size": 0.5},

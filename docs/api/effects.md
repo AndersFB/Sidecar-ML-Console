@@ -230,7 +230,7 @@ untouched with `"faces": 0`, so a client can say "no face found" rather than
 surfacing a failure. Resolution survives the round trip — the result *is* the
 image, so it is not downscaled.
 
-**Python:** `phone.face_transform("portrait.jpg", preset="cartoon")` → `bytes`
+**Python:** `phone.face_transform("portrait.jpg", preset="cartoon", out="cartoon.png")` → the response dict (`faces`, …); the image is written to `out` when given
 
 ---
 

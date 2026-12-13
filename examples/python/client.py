@@ -297,8 +297,14 @@ class SidecarClient:
             "/v1/vision/barcodes", image, "image/jpeg", _options(symbologies=symbologies)
         )
 
-    def classify(self, image: str | Path, top_k: int = 10) -> dict:
-        return self._post_file("/v1/vision/classify", image, "image/jpeg", {"top_k": top_k})
+    def classify(
+        self, image: str | Path, top_k: int = 10, min_confidence: float | None = None
+    ) -> dict:
+        """Image labels; `min_confidence` (0–1, phone default 0.05) drops weaker ones."""
+        return self._post_file(
+            "/v1/vision/classify", image, "image/jpeg",
+            _options(top_k=top_k, min_confidence=min_confidence),
+        )
 
     def feature_print(self, image: str | Path) -> dict:
         return self._post_file("/v1/vision/feature-print", image, "image/jpeg")
@@ -432,7 +438,9 @@ class SidecarClient:
         }
         if preset:
             body["preset"] = preset
-        if parameters:
+        # Present parameters replace the preset on the phone, so {} (neutral)
+        # must be sent too — only None means "not given".
+        if parameters is not None:
             body["parameters"] = parameters
         result = self._request(
             "POST",
@@ -471,7 +479,9 @@ class SidecarClient:
         }
         if preset:
             body["preset"] = preset
-        if parameters:
+        # Present parameters replace the preset on the phone, so {} (neutral)
+        # must be sent too — only None means "not given".
+        if parameters is not None:
             body["parameters"] = parameters
         result = self._request(
             "POST", "/v1/voice/transform", json=body, params=_options(**(overrides or {}))

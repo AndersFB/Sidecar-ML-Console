@@ -113,7 +113,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         params: [
           { name: 'level', note: 'accurate (default) | fast' },
           { name: 'languages', note: 'comma-separated, e.g. en-US,da' },
-          { name: 'correction', note: 'true → language correction' },
+          { name: 'correction', note: 'language correction, default true; false turns it off (not a boolean → 400)' },
         ],
         response:
           '{ "text": "…", "lines": [{ "text": "…", "confidence": 0.98,\n  "box_px": { "x": 12, "y": 40, "width": 320, "height": 24 } }],\n  "image": { "width": 1200, "height": 900 } }',
@@ -135,7 +135,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Whole-image classification against the built-in ~1000-class taxonomy.',
         params: [
           { name: 'top_k', note: 'default 10, 1–100' },
-          { name: 'min_confidence', note: 'default 0.05' },
+          { name: 'min_confidence', note: '0–1, default 0.05 (outside → 400)' },
         ],
         response: '{ "classifications": [{ "label": "espresso", "confidence": 0.83 }, …] }',
         curl: "curl '{{BASE}}/v1/vision/classify?top_k=5' -H 'Content-Type: image/jpeg' --data-binary @photo.jpg",
@@ -224,7 +224,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           },
         ],
         response:
-          '{ "detected": true, "confidence": 0.97,\n  "quad_px": [{ "x": …, "y": … }, … 4 corners],\n  "corrected": { "content_type": "image/png", "data_base64": "…" } }\n// Accept: image/jpeg with format=jpeg → raw scan bytes instead of the JSON envelope\n// (JSON regardless of Accept when no document / correct=false — check Content-Type)',
+          '{ "detected": true, "confidence": 0.97,\n  "quad_px": [{ "x": …, "y": … }, … 4 corners],\n  "corrected": { "content_type": "image/png", "data_base64": "…", "width": …, "height": … } }\n// Accept: image/jpeg with format=jpeg → raw scan bytes instead of the JSON envelope\n// (JSON regardless of Accept when no document / correct=false — check Content-Type)',
         curl:
           "curl '{{BASE}}/v1/vision/document?format=jpeg' -H 'Content-Type: image/jpeg' \\\n     -H 'Accept: image/jpeg' --data-binary @paper.jpg -o scan.jpg",
         python: 'phone.scan_document("paper.jpg", out="scan.jpg", format="jpeg")',
