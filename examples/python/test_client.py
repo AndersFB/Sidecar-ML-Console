@@ -250,6 +250,15 @@ class SidecarErrorTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, "http_502")
         self.assertEqual(caught.exception.message, "<html>Bad Gateway</html>")
 
+    def test_non_json_success_body_is_a_sidecar_error(self) -> None:
+        # A captive portal answers 200 with HTML: before, a bare JSONDecodeError
+        # escaped `except SidecarError`.
+        phone = _client(lambda _: httpx.Response(200, text="<html>Sign in to Wi-Fi</html>"))
+        with self.assertRaises(SidecarError) as caught:
+            phone.health()
+        self.assertEqual(caught.exception.status, 200)
+        self.assertEqual(caught.exception.code, "invalid_response")
+
 
 class ChatStreamErrorTest(unittest.TestCase):
     def _stream_error(self, code: str) -> SidecarError:

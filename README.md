@@ -67,7 +67,7 @@ server on a machine that can see the phone, then point your MCP client at it:
 
 ```bash
 cd mcp && uv venv && uv pip install -e .
-SIDECAR_URL=http://192.168.1.20:8080 sidecar-ml-mcp
+SIDECAR_URL=http://192.168.1.20:8080 uv run sidecar-ml-mcp
 ```
 
 See [`mcp/`](mcp/) for client config and the tool list.

@@ -24,6 +24,7 @@ agent ──MCP──> sidecar-ml-mcp ──HTTP──> iPhone
 ```bash
 cd mcp
 uv venv && uv pip install -e .
+source .venv/bin/activate   # or prefix the commands below with `uv run`
 ```
 
 Or run it without installing:

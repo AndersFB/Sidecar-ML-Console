@@ -322,6 +322,10 @@ ffplay http://PHONE:8080/v1/face/broadcast
 Takes `?preset=` and the same per-field overrides as
 [`/v1/face/transform`](#post-v1facetransform).
 
+With a token set in the app, add it to the URL — `?token=<token>`, or
+`&token=<token>` after `?preset=` — since an `<img>` or player can't send a
+header. The app's Dashboard copies the link with the token already in it.
+
 **Python:** `phone.face_broadcast(preset="cartoon")`
 
 ### `GET /v1/voice/broadcast`
@@ -333,6 +337,8 @@ WAV: players start immediately and keep going until the socket closes.
 ```bash
 ffplay 'http://PHONE:8080/v1/voice/broadcast?preset=robot'
 ```
+
+With a token set, add `&token=<token>` the same way.
 
 **Python:** `phone.voice_broadcast(preset="robot")`
 

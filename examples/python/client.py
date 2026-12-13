@@ -197,7 +197,14 @@ class SidecarClient:
             logger.warning(f"{label} → {status} [{code}]{_elapsed(response)}: {message}")
             raise SidecarError(status, code, message, response.headers)
         logger.info(f"{label} → {response.status_code}{_elapsed(response)}")
-        return response.json()
+        try:
+            return response.json()
+        except ValueError:
+            # A 2xx that isn't JSON (a captive portal or proxy page): still a
+            # SidecarError, so one `except` covers every failure.
+            raise SidecarError(
+                response.status_code, "invalid_response", response.text[:200], response.headers
+            ) from None
 
     def _wait_to_retry(self, error: SidecarError, attempt: int, label: str) -> bool:
         """Sleep before resending if `error` is a `429 busy` and retries remain."""
@@ -611,6 +618,7 @@ class SidecarClient:
         return self._post_json("/v1/nlp/analyze", {"text": text, "features": features})
 
     def embed_text(self, *texts: str) -> dict:
+        """Embeds up to 256 texts, 10 000 characters each and 100 000 in total."""
         return self._post_json("/v1/nlp/embed", {"texts": list(texts)})
 
     def text_similarity(self, text_a: str, text_b: str) -> dict:
