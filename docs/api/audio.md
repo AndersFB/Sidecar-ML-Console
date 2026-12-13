@@ -42,6 +42,11 @@ curl 'http://PHONE:8080/v1/sound/classify?window=2' \
       "classifications": [{ "confidence": 0.208, "label": "dog" }],
       "end_s": 3.0,
       "start_s": 1.0
+    },
+    {
+      "classifications": [{ "confidence": 0.164, "label": "dog" }],
+      "end_s": 4.0,
+      "start_s": 2.0
     }
   ]
 }

@@ -24,7 +24,7 @@ DEFAULT_TIMEOUT = 180.0
 # Short, so a wrong address reports quickly instead of hanging the agent.
 CONNECT_TIMEOUT = 5.0
 
-# Availability is re-evaluated by the phone on every call (a capability can flip
+# Availability is re-evaluated by the phone at most every 3 s (a capability can flip
 # to true once a model finishes downloading), so the cache has to expire.
 CAPABILITY_TTL = 30.0
 

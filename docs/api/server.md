@@ -34,11 +34,12 @@ curl http://PHONE:8080/health
 
 ### `GET /v1/capabilities`
 
-Every capability with **live** availability — the feature-detection endpoint.
+Every capability with its current availability — the feature-detection endpoint.
 `available: false` always comes with a human-readable `reason` (device not
 eligible, model still downloading, language pack missing, …), and `endpoints`
-lists the routes the capability serves. Availability is re-checked on every
-call, so a capability can flip to `true` after e.g. a model download finishes.
+lists the routes the capability serves. Availability is re-checked at most
+every 3 seconds (calls within 3 s share one answer), so a capability can flip
+to `true` shortly after e.g. a model download finishes.
 
 ```bash
 curl http://PHONE:8080/v1/capabilities
