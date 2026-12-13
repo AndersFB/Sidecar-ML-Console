@@ -208,7 +208,8 @@ class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     role: Literal["system", "developer", "user", "assistant"]  # developer = system
-    content: Any  # string or OpenAI text-parts
+    # string or OpenAI text-parts; a missing one is the phone's 400, not a 422 here
+    content: Any = None
 
 
 class ChatRequest(BaseModel):
@@ -449,7 +450,7 @@ async def vision_hand_pose(
 async def vision_document(
     file: UploadFile = File(...),
     correct: bool | None = None,
-    format: Literal["png", "jpeg"] | None = None,
+    format: str | None = None,  # png | jpeg (jpg, any case) — the phone checks it
 ) -> Any:
     """Document quad + perspective-corrected scan (JSON envelope, as the phone sends it)."""
     return await _post_upload(

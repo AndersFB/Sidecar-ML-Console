@@ -293,6 +293,10 @@ wrists, hips, knees, ankles and the hip-center `root` — named like
 `left_wrist` / `right_ankle`. Joints Vision cannot place are omitted;
 `confidence` is 0–1 (three decimals).
 
+Both pose routes answer `503 capability_unavailable` with a reason on a phone
+whose Vision has no compute device for pose, even though `vision-detectors`
+reports available there (face detection keeps working).
+
 **Python:** `phone.body_pose("photo.jpg")`
 
 ### `POST /v1/vision/hand-pose`
@@ -327,6 +331,9 @@ Up to 21 joints per hand: `wrist` plus four per finger, e.g. `thumb_cmc`,
 `thumb_mp`, `thumb_ip`, `thumb_tip`, `index_mcp`, `index_pip`, `index_dip`,
 `index_tip`, and likewise `middle_*`, `ring_*`, `little_*`. `chirality` is
 `"left"` or `"right"`, omitted when undetermined.
+
+Like body pose, this answers `503 capability_unavailable` on a phone whose
+Vision has no compute device for pose.
 
 **Python:** `phone.hand_pose("hand.jpg", max_hands=2)`
 

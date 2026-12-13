@@ -43,6 +43,24 @@ class ProxyTransformTest(unittest.TestCase):
     def tearDown(self) -> None:
         fastapi_proxy.phone = self.original
 
+    def test_document_format_jpg_reaches_the_phone(self) -> None:
+        # The phone takes jpeg/jpg in any case; a Literal["png","jpeg"] made it a 422 here.
+        for fmt in ("jpg", "JPEG"):
+            response = self.client.post(
+                f"/v1/vision/document?format={fmt}",
+                files={"file": ("doc.jpg", b"\xff\xd8", "image/jpeg")},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(dict(self.sent[-1].url.params), {"format": fmt})
+
+    def test_a_chat_message_without_content_reaches_the_phone(self) -> None:
+        # The phone answers 400 naming the missing content; the proxy must not 422 first.
+        response = self.client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "user"}]}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(self.sent[-1].content)["messages"], [{"role": "user"}])
+
     def test_voice_transform_without_parameters_stays_a_raw_upload(self) -> None:
         response = self.client.post(
             "/v1/voice/transform?preset=giant",
