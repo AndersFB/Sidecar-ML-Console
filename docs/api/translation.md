@@ -12,7 +12,7 @@ All supported languages; optionally check one pair's install state.
 
 | Query | Default | Notes |
 |---|---|---|
-| `target` | — | With `target` set, the response adds `pair_status` |
+| `target` | — | With `target` set, the response adds `pair_status` (an empty or whitespace-only value means none) |
 | `source` | auto | Only meaningful together with `target`; empty or whitespace-only means none |
 
 ```bash
@@ -40,7 +40,7 @@ Translates one text or a batch in a single request.
 | `text` | string | One text — or use `texts` |
 | `texts` | array of strings | Batch of up to 100 |
 | `source` | string | Source language. Omit (or send empty / whitespace-only) to auto-detect (see below) |
-| `target` | string, **required** | Target language |
+| `target` | string, **required** | Target language (empty or whitespace-only → `400`) |
 
 ```bash
 curl http://PHONE:8080/v1/translation/translate -H 'Content-Type: application/json' -d '{
@@ -65,7 +65,7 @@ Errors:
 
 | Status / `code` | Meaning |
 |---|---|
-| `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, or an unsupported `source`→`target` pair (given or detected) |
+| `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, an empty `target`, or an unsupported `source`→`target` pair (given or detected) |
 | `503 capability_unavailable` | Pair supported but not downloaded — download it in the app (Settings → Translation) |
 | `503 capability_unavailable` | Translation not supported on this device |
 | `503 capability_unavailable` | "Translation timed out" — no answer within 110 s |
