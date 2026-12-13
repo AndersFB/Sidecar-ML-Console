@@ -105,7 +105,7 @@ def register(mcp: FastMCP) -> None:
         list_translation_languages, which reports pair_status.
 
         Args:
-            target: Target language code, e.g. "de", "fr", "ja". Required.
+            target: Target language code, e.g. "de", "fr", "ja". Required (blank → 400).
             text: A single string to translate.
             texts: A batch of strings to translate (up to 100). Use instead of text.
             source: Source language code. Omit to auto-detect per text; when all

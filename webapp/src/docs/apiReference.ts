@@ -502,7 +502,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         params: [
           { name: 'text | texts', note: 'single string or array' },
           { name: 'source', note: 'optional — auto-detected per text when omitted or empty; if all texts share one language, a pair not downloaded is 503 at once' },
-          { name: 'target', note: 'required' },
+          { name: 'target', note: 'required; empty or whitespace-only → 400' },
         ],
         response: '{ "translations": [{ "text": "Guten Morgen" }] }',
         curl:

@@ -44,7 +44,7 @@ output.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `messages` | array, **required** | `{role, content}` items; roles `system` / `developer` (treated like `system`) / `user` / `assistant`, and the final message must be `user` (else `400`); `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only) |
+| `messages` | array, **required** | `{role, content}` items; roles `system` / `developer` (treated like `system`) / `user` / `assistant`, and the final message must be `user` (else `400`); `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only); a message without `content` (or `content: null`, as the OpenAI SDK sends on an assistant message with tool calls) → `400` |
 | `temperature` | number | Sampling temperature, 0–2 (outside → `400`) |
 | `max_tokens` | int | Response token cap, at least 1 (`max_completion_tokens` is also accepted and wins; 0 or less → `400`) |
 | `stream` | bool | `true` → Server-Sent Events (below) |
