@@ -533,7 +533,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         method: 'POST',
         path: '/v1/nlp/embed',
         summary: 'Sentence embeddings for semantic search.',
-        params: [{ name: 'text | texts', note: 'one string or an array of at most 256 strings, each up to 10 000 characters (longer → 400)' }],
+        params: [{ name: 'text | texts', note: 'one string or an array of at most 256 strings, each up to 10 000 characters and 100 000 in total (more → 400)' }],
         response: '{ "embeddings": [[0.01, …]], "dimension": 512, "language": "en" }',
         curl:
           'curl {{BASE}}/v1/nlp/embed -H \'Content-Type: application/json\' -d \'{"texts": ["hello world"]}\'',

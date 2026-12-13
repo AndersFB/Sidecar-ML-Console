@@ -54,8 +54,8 @@ def register(mcp: FastMCP) -> None:
 
         Args:
             texts: One or more strings to embed, at most 256 per call, each at most
-                10 000 characters (the phone answers 400 above either; split a
-                larger batch).
+                10 000 characters and 100 000 in total (the phone answers 400
+                above any of these; split a larger batch).
             save_path: Optional path to write the full embeddings as JSON.
         """
         if not texts:

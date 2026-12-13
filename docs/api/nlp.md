@@ -68,7 +68,7 @@ Sentence embeddings for semantic search.
 | Body field | Type | Notes |
 |---|---|---|
 | `text` | string | One text — or use `texts` |
-| `texts` | array of strings | Batch, at most 256 texts per request; each text at most 10 000 characters |
+| `texts` | array of strings | Batch, at most 256 texts and 100 000 characters in total per request; each text at most 10 000 characters |
 
 ```bash
 curl http://PHONE:8080/v1/nlp/embed -H 'Content-Type: application/json' \
@@ -88,7 +88,10 @@ for the detected language; `400` when a text cannot be embedded, when
 `texts` has more than 256 items (checked before any work; the message names
 the limit, e.g. `'texts' has 300 items; the limit is 256.`), or when a text
 has more than 10 000 characters (the message names the field, e.g.
-`'texts[3]' has 12000 characters; the limit is 10000.`). A text is also
+`'texts[3]' has 12000 characters; the limit is 10000.`), or when the texts
+together have more than 100 000 characters (`The texts have 110000 characters
+in total; the limit is 100000 per request.`). All limits are checked before
+any work. A text is also
 rejected above 40 000 UTF-16 units, which only matters for text built from
 long combining or emoji sequences. Split a larger batch into several requests.
 
