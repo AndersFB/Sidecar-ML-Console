@@ -41,7 +41,6 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
-from starlette.background import BackgroundTask
 
 SIDECAR_URL = os.environ.get("SIDECAR_URL", "http://127.0.0.1:8080")
 SIDECAR_TOKEN = os.environ.get("SIDECAR_TOKEN")
@@ -94,6 +93,24 @@ class PhoneError(Exception):
             for name in RELAYED_ERROR_HEADERS
             if name in response.headers
         }
+
+
+@app.exception_handler(httpx.TransportError)
+async def _phone_unreachable(_: Request, exc: httpx.TransportError) -> Response:
+    # The phone didn't answer (off the network, asleep, wrong address) or took
+    # longer than the proxy waits: an OpenAI-shaped 502/504, not a bare 500.
+    timed_out = isinstance(exc, httpx.TimeoutException)
+    status = 504 if timed_out else 502
+    message = "The phone took too long to answer" if timed_out else f"Could not reach the phone: {exc}"
+    return Response(
+        content=json.dumps({"error": {
+            "code": "upstream_timeout" if timed_out else "upstream_unreachable",
+            "message": message,
+            "type": "timeout_error" if timed_out else "service_unavailable_error",
+        }}),
+        status_code=status,
+        media_type="application/json",
+    )
 
 
 @app.exception_handler(PhoneError)
@@ -194,10 +211,19 @@ async def _passthrough(path: str, params: Any = None) -> StreamingResponse:
         await upstream.aread()
         await upstream.aclose()
         _fail(upstream)
+    async def relay():
+        # Close the phone's stream on every path, as the chat route does: a
+        # background task doesn't run on a mid-stream error, and a dropped
+        # viewer would keep the phone's one broadcast slot (next client: 429).
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        finally:
+            await upstream.aclose()
+
     return StreamingResponse(
-        upstream.aiter_raw(),
+        relay(),
         media_type=upstream.headers.get("content-type", "application/octet-stream"),
-        background=BackgroundTask(upstream.aclose),
     )
 
 

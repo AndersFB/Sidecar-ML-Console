@@ -72,8 +72,8 @@ Errors:
 
 The pair is checked before anything is translated, so a pair that is not
 downloaded answers `503` at once instead of waiting. Without `source`, the
-phone detects the language of each text (the first 32 texts, the first 1,000
-characters of each). When they all clearly agree on one language, it checks
+phone detects the language of each text (the first 32 non-blank texts, the
+first 1,000 characters of each; blank texts are ignored). When they all clearly agree on one language, it checks
 that pair:
 
 - Installed: the texts are translated, each one's language detected as before.

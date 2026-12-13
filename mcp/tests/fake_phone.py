@@ -499,7 +499,8 @@ async def face_presets(request: Request):
 async def face_transform(request: Request):
     if (blocked := _guard("POST /v1/face/transform")) is not None:
         return blocked
-    if (bad := _check_query(request, booleans=["mask_to_face"])) is not None:
+    if (bad := _check_query(request, booleans=["mask_to_face"],
+                            choices={"format": {"png", "jpeg", "jpg"}})) is not None:
         return bad
     await _record(request)
     body = state.received[-1].get("body")

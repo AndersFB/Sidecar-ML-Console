@@ -274,6 +274,7 @@ def register(mcp: FastMCP) -> None:
         style_amount: float | None = None,
         mask_to_face: bool | None = None,
         parameters: dict | None = None,
+        format: str = "png",
         save_path: str | None = None,
     ) -> list:
         """Reshape and restyle the faces in a photo.
@@ -306,6 +307,7 @@ def register(mcp: FastMCP) -> None:
                 mask_feather (0-1), mask_expand (-0.3 to 0.6) — plus any of the
                 fields above, e.g. {"style": "noir", "mask_feather": 0.4}.
                 Missing keys are identity.
+            format: "png" (default) or "jpeg" — JPEG is typically 5-10x smaller.
             save_path: Optional path to also write the resulting image to disk.
         """
         _check_parameters(parameters, FACE_PARAMETERS)
@@ -330,6 +332,7 @@ def register(mcp: FastMCP) -> None:
                 "style": style,
                 "style_amount": style_amount,
                 "mask_to_face": mask_to_face,
+                "format": format,
             },
         )
         envelope = result.get("result", {})

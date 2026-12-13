@@ -155,5 +155,59 @@ class ProxyErrorRelayTest(unittest.TestCase):
         self.assertEqual(response.headers.get("retry-after"), "5")
 
 
+class ProxyUpstreamTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.original = fastapi_proxy.phone
+        self.client = TestClient(fastapi_proxy.app, raise_server_exceptions=False)
+
+    def tearDown(self) -> None:
+        fastapi_proxy.phone = self.original
+
+    def use(self, handler) -> None:
+        fastapi_proxy.phone = httpx.AsyncClient(
+            base_url="http://phone.test", transport=httpx.MockTransport(handler)
+        )
+
+    def test_an_unreachable_phone_is_a_502_error_envelope(self) -> None:
+        # Before: only PhoneError was handled, so a connect error was a bare 500.
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("no route to host", request=request)
+
+        self.use(handler)
+        response = self.client.get("/v1/capabilities")
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()["error"]["code"], "upstream_unreachable")
+
+    def test_a_phone_timeout_is_a_504(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadTimeout("slow", request=request)
+
+        self.use(handler)
+        response = self.client.get("/v1/capabilities")
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(response.json()["error"]["type"], "timeout_error")
+
+    def test_a_broadcast_relay_closes_the_phone_stream_after_a_read_error(self) -> None:
+        # Before: closed only by a background task, which doesn't run when the
+        # stream fails mid-way, so the phone's broadcast slot stayed taken.
+        closed: list[bool] = []
+
+        class Frames(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                yield b"--frame\r\n"
+                raise httpx.ReadError("phone went away")
+
+            async def aclose(self) -> None:
+                closed.append(True)
+
+        self.use(lambda request: httpx.Response(
+            200, headers={"content-type": "multipart/x-mixed-replace; boundary=frame"}, stream=Frames()))
+        try:
+            self.client.get("/v1/face/broadcast")
+        except Exception:
+            pass
+        self.assertEqual(closed, [True])
+
+
 if __name__ == "__main__":
     unittest.main()

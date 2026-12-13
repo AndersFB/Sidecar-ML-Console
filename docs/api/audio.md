@@ -17,6 +17,9 @@ over sliding windows of the clip.
 | `window` | `1.5` | Window length in seconds, clamped to 0.5–15; not a number → `400`. Windows overlap by 50%; a clip shorter than the window gets one window of its own length, and a final window always ends at the clip's end |
 | `top_k` | `5` | Labels per window and in the summary, clamped to 1–20; not a whole number → `400` |
 
+A request that times out or whose client hangs up stops the analysis, so the
+next request is not turned away as busy (`429`).
+
 ```bash
 curl 'http://PHONE:8080/v1/sound/classify?window=2' \
      -H 'Content-Type: audio/wav' --data-binary @clip.wav
