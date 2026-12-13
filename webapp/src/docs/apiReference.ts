@@ -374,7 +374,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary: 'Fully on-device speech-to-text with timed segments.',
         params: [
           { name: 'locale', note: 'e.g. en-US (query or JSON field); a bare language (en) prefers an installed region, else its default region (en-US), else the alphabetically first supported region' },
-          { name: 'download', note: 'query or JSON "download": true opts into fetching a missing language model (slow); a query value that is not a boolean → 400' },
+          { name: 'download', note: 'query or JSON "download": true opts into fetching a missing language model (slow: a large model can outlast the 120 s limit → 504, then install it from the app); a query value that is not a boolean → 400' },
         ],
         response:
           '{ "text": "…", "locale": "en-US",\n  "segments": [{ "text": "…", "start_s": 0.0, "end_s": 2.4 }] }\n// 503 capability_unavailable → model not installed; retry with "download": true\n// empty locale → en-US; a code with no language part (e.g. "-") → 400',

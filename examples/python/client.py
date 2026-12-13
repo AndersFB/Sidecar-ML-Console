@@ -702,8 +702,10 @@ class SidecarClient:
     def transcribe(
         self, audio: str | Path, locale: str = "en-US", download: bool | None = None
     ) -> dict:
-        """`download=True` lets the phone fetch a missing locale model first
-        (can take minutes); without it a missing model answers 503."""
+        """`download=True` lets the phone fetch a missing locale model first;
+        without it a missing model answers 503. A large model can take longer
+        than the phone's 120 s request limit (504 `timeout`): install it from
+        the app instead."""
         return self._post_file(
             "/v1/speech/transcribe",
             audio,

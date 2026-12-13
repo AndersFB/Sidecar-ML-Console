@@ -97,6 +97,8 @@ def register(mcp: FastMCP) -> None:
                 language ("en") prefers an installed region, else its default
                 region (en-US), else the alphabetically first supported region.
             download: Allow the phone to download the language model if missing.
+                A large model can outlast the phone's 120 s request limit (504);
+                then ask the user to install it from the app.
             include_segments: Also return per-segment start/end timings.
         """
         phone = get_connection()
