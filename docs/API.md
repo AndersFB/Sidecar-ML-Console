@@ -61,7 +61,9 @@ The per-endpoint reference is split by area under [`docs/api/`](api/):
 ### Authentication
 
 Auth is off by default. When a bearer token is set in the app, every request
-except `GET /` and `GET /health` requires:
+except `GET /` and `GET /health` requires the header below. The four streaming
+routes also take the token as `?token=` instead, because a browser, `<img>` or
+media player can't set a header there (see Streaming):
 
 ```
 Authorization: Bearer <token>
@@ -91,8 +93,9 @@ Settings and dashboard show the no-token warning.
   `Invalid JSON body: missing key 'target'`.
 - **Binary inputs** (images, audio) are accepted two ways — there is no
   multipart:
-  1. The raw bytes as the request body with a matching content type
-     (`Content-Type: image/jpeg`, `audio/wav`, `application/octet-stream`, …).
+  1. The raw bytes as the request body (`Content-Type: image/jpeg`,
+     `audio/wav`, `application/octet-stream`, …). Images are recognised from
+     their bytes, so their content type doesn't matter.
   2. A JSON body carrying the bytes in base64: `{"image_base64": "…"}` /
      `{"audio_base64": "…"}`. A `data:…;base64,` prefix (a data URL) is
      accepted and stripped; an empty string is a `400`.
