@@ -3,7 +3,8 @@
 Exposes a [Sidecar ML](../README.md) iPhone's on-device ML API to any MCP-capable
 agent: OCR, image classification, barcodes, faces, body/hand pose, document
 scanning, background removal, speech-to-text, text-to-speech, offline
-translation, NLP, sound classification, song ID, and image generation.
+translation, NLP, sound classification, song ID, image generation, and voice
+and face effects.
 
 Every capability runs on the phone. The one exception is `identify_song`, which
 sends an audio fingerprint to Apple for catalog matching.
@@ -97,7 +98,9 @@ Start with `sidecar_status`. Tools are tagged so `--include-tags` /
 | `speech` | `speak_text`, `list_voices`, `transcribe_audio`, `list_transcribe_locales` |
 | `text` | `analyze_text`, `embed_text`, `compare_texts`, `translate_text`, `list_translation_languages` |
 | `audio` | `classify_sound`, `list_sound_labels`, `identify_song` |
-| `image-gen` | `generate_image`, `list_image_styles` |
+| `image-gen` | `generate_image`, `stylize_photo`, `list_image_styles` |
+| `voice-fx` | `list_voice_presets`, `transform_voice`, `analyze_voice`, `respeak_audio` |
+| `face-fx` | `list_face_presets`, `transform_face` |
 | `chat` | `phone_chat`, `list_models` |
 
 ### Media arguments
@@ -112,10 +115,12 @@ Content type is detected from the file's magic bytes, so extensions don't have t
 be right. Images: PNG, JPEG, HEIC, GIF, TIFF, WebP. Audio: WAV, M4A/AAC, MP3,
 AIFF, CAF, FLAC — WebM/Opus is rejected, because the phone cannot decode it.
 
-Tools that produce media (`generate_image`, `speak_text`, `remove_background`,
-`segment_person`, `scan_document`) return native MCP image/audio content, so the
-agent can see or hear the result. They all take an optional `save_path` to write
-the file to disk as well.
+Tools that produce images (`generate_image`, `stylize_photo`,
+`remove_background`, `segment_person`, `scan_document`, `transform_face`) return
+native MCP image content, so the agent can see the result. Tools that produce
+audio (`speak_text`, `transform_voice`, `respeak_audio`) write a WAV file and
+return its path; `speak_text` also inlines the audio with `return_audio=true`.
+An optional `save_path` picks where the file goes.
 
 ### Capability gating
 

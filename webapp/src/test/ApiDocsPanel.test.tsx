@@ -7,8 +7,8 @@ import { ALL_DOCUMENTED_ROUTES } from '../docs/apiReference';
 import { BASE } from './msw/handlers';
 
 /**
- * The routes the iOS server actually registers (ToolkitCore services +
- * ToolkitServer core routes). If a server endpoint is added or removed,
+ * The routes the iOS server actually registers (its services plus the core
+ * server routes). If a server endpoint is added or removed,
  * update this list AND src/docs/apiReference.ts AND docs/API.md.
  */
 const SERVER_ROUTES = [

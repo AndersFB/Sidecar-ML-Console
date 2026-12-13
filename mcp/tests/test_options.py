@@ -191,3 +191,9 @@ async def test_unknown_effect_preset_name_surfaces_the_phones_400(client, wav_by
             "transform_voice",
             {"audio": _b64(wav_bytes), "parameters": {"reverb_preset": "stadium"}},
         )
+
+
+async def test_face_transform_passes_the_output_format(client, png_bytes, phone_state):
+    # The phone, the proxy and the docs offer png/jpeg; the tool always got PNG.
+    await client.call_tool("transform_face", {"image": _b64(png_bytes), "format": "jpeg"})
+    assert _last(phone_state, "/v1/face/transform")["query"]["format"] == "jpeg"

@@ -27,6 +27,11 @@ SIDECAR_URL=http://<phone-ip>:8080 uvicorn fastapi_proxy:app --reload
 open http://127.0.0.1:8000/docs
 ```
 
+The proxy passes the phone's errors through unchanged (status, body and the
+`Retry-After` / `WWW-Authenticate` / `Allow` headers). When the phone can't be
+reached it answers `502 upstream_unreachable`, and when a non-streaming
+request takes longer than the proxy's 180 s it answers `504 upstream_timeout`, in the same error format.
+
 The chat endpoint is OpenAI-compatible, so the official SDK also works directly
 (`pip install openai` — it's not in `requirements.txt`):
 
