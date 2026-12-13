@@ -2,6 +2,16 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { CameraCapture } from './CameraCapture';
 import { Icon } from './Icon';
 
+/**
+ * An image the phone can decode. Chrome and Firefox on Windows/Linux give a
+ * .heic/.heif file (an iPhone photo) an empty type, so it was dropped
+ * silently; the phone reads HEIC itself.
+ */
+export function isImageFile(file: File): boolean {
+  if (file.type.startsWith('image/')) return true;
+  return file.type === '' && /\.(heic|heif)$/i.test(file.name);
+}
+
 export interface PickedImage {
   file: File;
   previewUrl: string;
@@ -57,7 +67,7 @@ export function ImageDropzone({
 
   const handleFile = useCallback(
     (file: File | undefined) => {
-      if (!file || !file.type.startsWith('image/')) return;
+      if (!file || !isImageFile(file)) return;
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
       const url = URL.createObjectURL(file);
       previewRef.current = url;
@@ -114,7 +124,7 @@ export function ImageDropzone({
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif"
           hidden
           data-testid="image-input"
           onChange={(event) => {

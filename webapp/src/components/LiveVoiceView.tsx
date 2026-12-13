@@ -228,6 +228,11 @@ export function VoiceBroadcastView({
     <div className="flex flex-col gap-2">
       {src && (
         <audio
+          // A new element per src: changing the preset on the same element
+          // started the new request, then the old src's cleanup stripped it
+          // and the setup started it again — three requests at the phone's
+          // one broadcast slot, which can answer 409 ("refused").
+          key={src}
           ref={mediaRef}
           src={src}
           controls
