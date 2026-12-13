@@ -6,7 +6,7 @@ import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Pr
 import { useConnection } from '../state/ConnectionContext';
 import { base64ToBlob } from '../utils/base64';
 import { useLatestRequest } from '../utils/useLatestRequest';
-import { usePersistentState } from '../utils/usePersistentState';
+import { isOneOf, usePersistentState } from '../utils/usePersistentState';
 import { useStoredMediaUrls } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -16,6 +16,9 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'generate', label: 'From text' },
   { id: 'stylize', label: 'Restyle a photo' },
 ];
+
+/** The phone generates 1–4 images per request. */
+const IMAGE_COUNTS = [1, 2, 3, 4] as const;
 
 export function ImageGenPanel() {
   const { config, connectedConfig, status } = useConnection();
@@ -31,7 +34,7 @@ export function ImageGenPanel() {
   );
   const [styles, setStyles] = useState<string[]>([]);
   const [style, setStyle] = usePersistentState('sidecar.imagegen.style', '');
-  const [count, setCount] = usePersistentState('sidecar.imagegen.count', 1);
+  const [count, setCount] = usePersistentState<number>('sidecar.imagegen.count', 1, isOneOf<number>(IMAGE_COUNTS));
   const [images, setImages] = useStoredMediaUrls('sidecar.imagegen.images');
   const { busy, run: request, invalidate } = useLatestRequest();
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export function ImageGenPanel() {
           onChange={(event) => setCount(Number(event.target.value))}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"
         >
-          {[1, 2, 3, 4].map((n) => (
+          {IMAGE_COUNTS.map((n) => (
             <option key={n} value={n}>{n} image{n > 1 ? 's' : ''}</option>
           ))}
         </select>

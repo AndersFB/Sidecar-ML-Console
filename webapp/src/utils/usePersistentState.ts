@@ -19,6 +19,22 @@ function sameKind(value: unknown, initial: unknown): boolean {
   return typeof initial !== 'object' || (value !== null && !Array.isArray(value));
 }
 
+/** Guard for a stored value that must be one of a fixed set (a select's options). */
+export function isOneOf<T extends string | number>(values: readonly T[]) {
+  return (value: unknown): value is T => values.includes(value as T);
+}
+
+/**
+ * Guard for a stored number that must lie in [min, max] — the range the control
+ * offers and the phone accepts. Stale or hand-edited values (a count of 7, a
+ * rate of 5) were sent as they were and answered 400 while the control showed
+ * a valid value.
+ */
+export function isNumberIn(min: number, max: number) {
+  return (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
 /**
  * Drop-in useState that survives reloads: the initial value comes from
  * localStorage (JSON-encoded under `key`) and changes are written back,
