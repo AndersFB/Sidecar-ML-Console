@@ -190,8 +190,13 @@ export function LiveFaceView({
           }
           void blob.arrayBuffer().then((bytes) => {
             if (cancelled) return;
+            // A skipped frame (link backed up) gets no reply: waiting for
+            // one would freeze the capture loop, so try again shortly.
+            if (!socketRef.current?.sendMedia(bytes)) {
+              timer = window.setTimeout(tick, MIN_FRAME_INTERVAL_MS);
+              return;
+            }
             pendingRef.current = 1;
-            socketRef.current?.sendMedia(bytes);
             const now = performance.now();
             if (lastSent > 0) {
               const instant = 1000 / Math.max(1, now - lastSent);

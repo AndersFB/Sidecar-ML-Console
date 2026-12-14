@@ -37,6 +37,11 @@ export function ParameterSlider({
         <button
           type="button"
           onDoubleClick={() => onChange(resetTo)}
+          // Enter/Space fire a click with detail 0: keyboard users get the
+          // reset that a mouse gets by double-clicking.
+          onClick={(event) => {
+            if (event.detail === 0) onChange(resetTo);
+          }}
           title="Double-click to reset"
           className="text-left text-xs text-ink-2 hover:text-cyan-a"
         >
@@ -46,6 +51,7 @@ export function ParameterSlider({
       </div>
       <input
         type="range"
+        aria-valuetext={shown}
         min={limits.min}
         max={limits.max}
         step={limits.step}

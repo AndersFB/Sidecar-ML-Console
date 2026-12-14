@@ -136,6 +136,8 @@ export class LiveSocket {
   private lastControl: unknown = null;
   private closed = false;
 
+  static readonly MAX_BUFFERED_BYTES = 256 * 1024;
+
   constructor(url: string, private handlers: LiveSocketHandlers) {
     log.info(`→ WS ${url.replace(/token=[^&]*/, 'token=***')}`);
     const socket = new WebSocket(url);
@@ -193,9 +195,15 @@ export class LiveSocket {
   }
 
   /** Sends a binary media frame — PCM16 chunks for voice, JPEG for face. */
-  sendMedia(bytes: ArrayBuffer | Uint8Array): void {
-    if (!this.isOpen) return;
-    this.socket?.send(bytes);
+  /** Whether the frame was sent; false when closed or skipped (backed up). */
+  sendMedia(bytes: ArrayBuffer | Uint8Array): boolean {
+    if (!this.isOpen || !this.socket) return false;
+    // On a half-dead link the socket still reads OPEN and the browser queues
+    // every frame (mic PCM is ~90 KB/s), then flushes them late in a burst.
+    // Live media is worthless late: skip frames while the queue is backed up.
+    if (this.socket.bufferedAmount > LiveSocket.MAX_BUFFERED_BYTES) return false;
+    this.socket.send(bytes);
+    return true;
   }
 
   /** Re-sends the last control frame purely to reset the server's idle clock. */
@@ -414,8 +422,8 @@ export class ReconnectingLiveSocket {
     this.socket?.send(control);
   }
 
-  sendMedia(bytes: ArrayBuffer | Uint8Array): void {
-    this.socket?.sendMedia(bytes);
+  sendMedia(bytes: ArrayBuffer | Uint8Array): boolean {
+    return this.socket?.sendMedia(bytes) ?? false;
   }
 
   /** Ends the session for good: cancels a pending reconnect, closes the socket. */

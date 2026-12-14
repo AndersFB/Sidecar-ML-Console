@@ -102,6 +102,8 @@ export function ImageDropzone({
     <div className="relative">
       <button
         type="button"
+        // The preview image would otherwise become the button's whole name.
+        aria-label={label}
         onClick={() => inputRef.current?.click()}
         onDragOver={(event) => {
           event.preventDefault();
