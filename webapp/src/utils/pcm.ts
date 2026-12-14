@@ -47,6 +47,12 @@ export class PcmPlayer {
 
   /** Seconds of slack when (re)anchoring the schedule. */
   private static readonly LEAD_S = 0.08;
+  /**
+   * Most audio allowed to wait ahead of the playhead. After a network stall
+   * the backlog arrives at once; scheduling all of it kept the monitor that
+   * many seconds late until Stop, so chunks past this are dropped instead.
+   */
+  static readonly MAX_AHEAD_S = 0.5;
 
   constructor(private sampleRate: number) {}
 
@@ -60,6 +66,10 @@ export class PcmPlayer {
     if (samples.length === 0) return;
     const context = this.ensureContext();
     void context.resume();
+    // Only while playing: a suspended context (autoplay policy, before a
+    // gesture) has a frozen clock, and dropping then would discard all but
+    // the first half second.
+    if (context.state === 'running' && this.nextStart - context.currentTime > PcmPlayer.MAX_AHEAD_S) return;
 
     const buffer = context.createBuffer(1, samples.length, this.sampleRate);
     buffer.copyToChannel(samples, 0);

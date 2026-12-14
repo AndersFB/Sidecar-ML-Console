@@ -6,6 +6,7 @@ import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
+import { isWebUrl } from '../utils/url';
 
 export function ShazamPanel() {
   const { config } = useConnection();
@@ -60,7 +61,7 @@ export function ShazamPanel() {
       {result?.matched && result.media && (
         <Card title="Match">
           <div className="flex gap-4">
-            {result.media.artwork_url && (
+            {isWebUrl(result.media.artwork_url) && (
               <img
                 src={result.media.artwork_url}
                 alt="Album artwork"
@@ -71,7 +72,7 @@ export function ShazamPanel() {
               <p className="text-lg font-bold">{result.media.title ?? 'Unknown title'}</p>
               <p className="text-sm text-ink-2">{result.media.artist ?? 'Unknown artist'}</p>
               {result.media.album && <p className="text-xs text-ink-3">{result.media.album}</p>}
-              {result.media.apple_music_url && (
+              {isWebUrl(result.media.apple_music_url) && (
                 <a
                   href={result.media.apple_music_url}
                   target="_blank"
