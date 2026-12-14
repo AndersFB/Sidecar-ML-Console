@@ -46,7 +46,8 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
   undetectable; `language_hypotheses` lists up to 3 candidates with
   confidence, sorted descending (equal confidences by language code).
 - `sentiment` scores the text from −1 (negative) to 1 (positive) as the
-  length-weighted average over all paragraphs; omitted when no score is
+  length-weighted average over all paragraphs (rounded to 3 decimals);
+  omitted when no score is
   available.
 - `entities` finds people, places and organizations (`type`: `person`,
   `place`, `organization`) with **UTF-16 code-unit offsets** into `text`
