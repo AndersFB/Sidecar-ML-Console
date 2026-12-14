@@ -2,7 +2,10 @@
 
 Sidecar ML turns an iPhone into a private machine-learning server for your
 local network. Every endpoint runs fully on the device — the single exception
-is `POST /v1/shazam/match`, which needs internet for catalog matching.
+is `POST /v1/shazam/match`, which needs internet for catalog matching. Installing
+a model also reaches Apple: a speech model (`download=true` on transcribe) and
+a translation pair (downloaded in the app) come from Apple, while your audio and
+text stay on the phone.
 
 Base URL: `http://<phone-ip>:<port>` (the app shows the exact address; default
 port 8080). The phone also advertises itself over Bonjour as
@@ -181,8 +184,9 @@ show the `reason` the phone reports.
 
 ### Concurrency
 
-Heavy models process a bounded number of requests at a time (vision runs two
-concurrently; chat, speech, sound, Shazam and image generation one each).
+Heavy models process a bounded number of requests at a time (vision — every
+`/v1/vision/*` route and `/v1/face/transform` — shares two slots; chat, speech,
+sound, Shazam and image generation one each).
 An extra request waits up to 10 seconds for its turn, then gets `429 busy`
 with `Retry-After: 5` — wait that many seconds before retrying. A request that has its turn can still take long — set
 client timeouts above 120 s, so the phone's `504 timeout` reaches you

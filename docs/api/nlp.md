@@ -36,7 +36,8 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
   "tokens": [
     { "lemma": "i", "pos": "Pronoun", "text": "I" },
     { "lemma": "love", "pos": "Verb", "text": "loved" },
-    { "lemma": "copenhagen", "pos": "Noun", "text": "Copenhagen" }
+    { "lemma": "copenhagen", "pos": "Noun", "text": "Copenhagen" },
+    …
   ]
 }
 ```
@@ -53,7 +54,7 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
   so `text.slice(start, end)` is the entity. An emoji or flag counts as 2 or
   4 units. In Python, slice the UTF-16 encoding:
   `text.encode("utf-16-le")[2 * start : 2 * end].decode("utf-16-le")`.
-- `tokens` lists words with `lemma` (dictionary form) and `pos` (Apple
+- `tokens` lists words and punctuation (whitespace is skipped) with `lemma` (dictionary form) and `pos` (Apple
   lexical classes like `Noun`, `Verb`, `Adjective`, `Pronoun`); either is
   omitted when unknown. How rich these are depends on the device's installed
   language assets.
