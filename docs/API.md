@@ -230,7 +230,10 @@ malformed control frame is reported and the connection **stays open**.
 camera/mic, already transformed, and take the same `?preset=` and per-field
 query overrides as their one-shot counterparts. Both answer `403 forbidden`
 until the phone's owner turns on Settings → Allow broadcasts (off by default),
-and `503` when the app isn't supplying capture.
+and `503` when the app isn't supplying capture. A viewer that reads slower than
+the phone produces gets skipped data rather than a growing delay: at most 8
+MJPEG frames or 64 audio chunks (about 3 s) wait for it, and newer ones are
+dropped until it catches up.
 
 **Admission.** One slot per modality, and a voice stream never blocks a face
 stream. A second WebSocket client gets an `{"type":"error"}` frame and the

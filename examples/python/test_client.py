@@ -476,6 +476,14 @@ class RouteTableTest(unittest.TestCase):
         self.assertEqual(body()["target"], "de")
         self.assertEqual(body()["text"], "Hi")
 
+    def test_broadcasts_still_time_out_connecting(self) -> None:
+        list(self.phone.face_broadcast())
+        timeout = self.requests[-1].extensions["timeout"]
+        # Before, timeout=None: no connect timeout either, so an unreachable
+        # phone hung until the OS gave up.
+        self.assertEqual(timeout["connect"], 10.0)
+        self.assertIsNone(timeout["read"])
+
     def test_stream_urls_use_websocket_schemes(self) -> None:
         # Before, stream_url gave http:// for the WebSocket routes.
         self.assertTrue(self.phone.stream_url("/v1/voice/stream").startswith("ws://phone.test"))

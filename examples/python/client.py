@@ -154,6 +154,11 @@ def _elapsed(response: httpx.Response) -> str:
 DEFAULT_RETRY_AFTER = 5.0
 MAX_RETRY_AFTER = 30.0
 
+# A broadcast runs until the viewer stops reading, so it has no read timeout,
+# but connecting still gives up: `timeout=None` left an unreachable phone
+# hanging until the OS gave up on the connection.
+BROADCAST_TIMEOUT = httpx.Timeout(10.0, read=None)
+
 
 class SidecarClient:
     """`retries`: how many times to resend a request the phone answered with
@@ -192,7 +197,8 @@ class SidecarClient:
                 code, message = error["code"], error["message"]
             except (KeyError, TypeError, ValueError):
                 # Not the phone's JSON envelope (e.g. a proxy's HTML page):
-                # still a SidecarError, so one `except` covers every failure.
+                # still a SidecarError, so one `except` covers every error answer
+                # (a network failure is an httpx.TransportError).
                 code, message = f"http_{status}", response.text
             logger.warning(f"{label} → {status} [{code}]{_elapsed(response)}: {message}")
             raise SidecarError(status, code, message, response.headers)
@@ -201,7 +207,8 @@ class SidecarClient:
             return response.json()
         except ValueError:
             # A 2xx that isn't JSON (a captive portal or proxy page): still a
-            # SidecarError, so one `except` covers every failure.
+            # SidecarError, so one `except` covers every answer (a network
+            # failure is an httpx.TransportError).
             raise SidecarError(
                 response.status_code, "invalid_response", response.text[:200], response.headers
             ) from None
@@ -571,7 +578,7 @@ class SidecarClient:
         logger.info(f"GET {path} (stream)")
         handle = Path(out).open("wb") if out else None
         try:
-            with self._stream("GET", path, params=params, timeout=None) as response:
+            with self._stream("GET", path, params=params, timeout=BROADCAST_TIMEOUT) as response:
                 for chunk in response.iter_bytes():
                     if handle:
                         handle.write(chunk)

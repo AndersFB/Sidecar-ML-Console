@@ -104,7 +104,14 @@ class Connection:
             logger.warning(f"{label} → {response.status_code} [{code}]: {message}")
             raise ToolError(self._explain(response.status_code, code, message))
         logger.info(f"{label} → {response.status_code}")
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as exc:
+            # A proxy's HTML page or a cut body reached the model as a trace.
+            raise ToolError(
+                f"{label} answered {response.status_code} but not with JSON; "
+                "is something other than the Sidecar ML app on that address?"
+            ) from exc
 
     @staticmethod
     def _unwrap_error(response: httpx.Response) -> tuple[str, str]:
@@ -164,6 +171,13 @@ class Connection:
         while True:
             try:
                 response = await self._client.request(method, path, **kwargs)
+            except (httpx.ReadTimeout, httpx.WriteTimeout) as exc:
+                # Connected, but the upload or the answer took too long: the
+                # phone is there, just slow.
+                raise ToolError(
+                    f"The phone at {self.base_url} did not answer in time ({exc}). "
+                    "It may still be working on a large input; try a smaller one."
+                ) from exc
             except httpx.HTTPError as exc:
                 raise self._unreachable(exc) from exc
             if attempt < BUSY_RETRIES and _is_busy(response):

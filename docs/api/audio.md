@@ -58,7 +58,8 @@ curl 'http://PHONE:8080/v1/sound/classify?window=2' \
 A clip under 0.5 s (or with no audio) → `400` "The audio is too short to classify (at least 0.5 s)."; a file that opens but can't be read to the end → `400` "Could not read the audio — the file may be truncated or corrupt."
 
 Per window: the top-K labels with confidence > 0.005, sorted descending.
-`top` summarizes the clip — each label's best confidence across all windows.
+`top` summarizes the clip — each label's best confidence across all windows,
+sorted descending (equal confidences by label).
 Undecodable audio → `400` with the container list.
 
 **Python:** `phone.classify_sound("clip.wav")["top"]`
