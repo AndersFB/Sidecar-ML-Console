@@ -44,7 +44,7 @@ curl http://PHONE:8080/v1/nlp/analyze -H 'Content-Type: application/json' -d '{
 
 - `language` is the dominant language (BCP-47 language code), omitted when
   undetectable; `language_hypotheses` lists up to 3 candidates with
-  confidence, sorted descending.
+  confidence, sorted descending (equal confidences by language code).
 - `sentiment` scores the text from −1 (negative) to 1 (positive) as the
   length-weighted average over all paragraphs; omitted when no score is
   available.

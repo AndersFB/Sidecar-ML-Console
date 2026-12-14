@@ -205,7 +205,11 @@ async def _passthrough(path: str, params: Any = None) -> StreamingResponse:
     one-session-per-modality rule are the phone's — this proxy holds the slot
     for as long as its own client stays attached.
     """
-    request = phone.build_request("GET", path, params=params or {}, timeout=None)
+    # No read timeout (the stream runs until the viewer leaves), but connecting
+    # gives up after 10 s instead of hanging on an unreachable phone.
+    request = phone.build_request(
+        "GET", path, params=params or {}, timeout=httpx.Timeout(10.0, read=None)
+    )
     upstream = await phone.send(request, stream=True)
     if upstream.is_error:
         await upstream.aread()

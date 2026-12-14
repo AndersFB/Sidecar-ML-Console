@@ -112,6 +112,9 @@ The first frame carries `role`, the middle frames carry `content` deltas, the
 last frame carries `finish_reason` (`"stop"`, or `"length"` as above). With
 `"stream_options": {"include_usage": true}` one more frame follows before
 `[DONE]`, as in OpenAI's API: `"choices": []` and the estimated `usage`.
+Deltas only ever append: if the model revises text it already streamed, the
+revision is not resent, so the streamed text can differ slightly from a
+non-streamed answer to the same request.
 
 The phone answers once the first token is ready, so everything that fails
 before any text exists — `429 busy`, `400 context_length_exceeded`,

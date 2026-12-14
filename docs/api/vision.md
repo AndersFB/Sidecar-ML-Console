@@ -170,7 +170,7 @@ curl http://PHONE:8080/v1/vision/similarity -H 'Content-Type: application/json' 
 { "distance": 0.61, "similarity_hint": "very similar" }
 ```
 
-`similarity_hint` maps the distance to a rough judgment:
+`similarity_hint` maps the distance, as sent (three decimals), to a rough judgment:
 
 | `distance` | hint |
 |---|---|
