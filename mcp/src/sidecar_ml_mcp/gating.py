@@ -41,6 +41,13 @@ def hidden_by_tags(
     return hidden
 
 
+def unknown_tags(tools: dict[str, set[str]], requested: set[str]) -> set[str]:
+    """Tag names no tool carries. A typo such as `vison` in --include-tags
+    would otherwise hide every tool but the connection ones, silently."""
+    known = set().union(*tools.values()) if tools else set()
+    return requested - known
+
+
 def tool_routes() -> dict[str, str]:
     """Merged tool-name → "METHOD /path" map across every tool module."""
     from .tools import audio, effects, generation, speech, text, vision

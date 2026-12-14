@@ -299,7 +299,9 @@ def register(mcp: FastMCP) -> None:
             chin_length: -1 to 1.
             face_width: -1 to 1.
             swirl: -1 to 1.
-            smoothing: Skin smoothing, 0-1.
+            smoothing: Skin smoothing, 0-1. With several faces, smoothing and
+                the crystallize/pixellate/bloom styles are sized from the
+                largest face.
             warmth: -1 to 1.
             style: A style from list_face_presets, e.g. "comic", "pixellate".
             style_amount: Crossfade to the styled result, 0-1.

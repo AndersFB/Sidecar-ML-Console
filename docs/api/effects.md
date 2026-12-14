@@ -199,6 +199,11 @@ message is the exception, where a missing key keeps its current value (see
 | `mask_feather` | 0…1 | Mask edge softness |
 | `mask_expand` | −0.3…0.6 | Grows/shrinks the mask, as a fraction of interocular distance |
 
+With several faces, the geometry and the mask follow each face's own size,
+while smoothing and the `crystallize`, `pixellate` and `bloom` styles are
+sized from the largest face, so `anonymize` covers a nearby face as well as a
+distant one.
+
 ### `POST /v1/face/transform`
 
 Reshapes and restyles every face in the photo. Same three-layer resolution as

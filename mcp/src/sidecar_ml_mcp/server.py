@@ -109,6 +109,8 @@ def main(
     log_level: Annotated[str, typer.Option(help="Log level on stderr.")] = "INFO",
 ) -> None:
     """Run the Sidecar ML MCP server."""
+    if transport not in ("stdio", "http"):
+        raise typer.BadParameter(f"--transport must be stdio or http, not {transport!r}.")
     configure_logging(transport, log_level)
     _overrides.update(
         {k: v for k, v in {"base_url": base_url, "token": token, "timeout": timeout}.items() if v}
@@ -118,6 +120,12 @@ def main(
         keep = {t.strip() for t in (include_tags or "").split(",") if t.strip()} or None
         drop = {t.strip() for t in (exclude_tags or "").split(",") if t.strip()}
         tools = {tool.name: set(tool.tags) for tool in asyncio.run(mcp.list_tools())}
+        unknown = gating.unknown_tags(tools, (keep or set()) | drop)
+        if unknown:
+            known = sorted(set().union(*tools.values()))
+            raise typer.BadParameter(
+                f"Unknown tag(s): {', '.join(sorted(unknown))}. Known tags: {', '.join(known)}."
+            )
         gating.CLI_HIDDEN = gating.hidden_by_tags(tools, keep, drop)
         if gating.CLI_HIDDEN:
             mcp.disable(names=gating.CLI_HIDDEN)

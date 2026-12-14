@@ -81,11 +81,24 @@ class Connection:
         )
 
     async def reconnect(self, base_url: str, token: str | None) -> None:
-        """Point at a different phone, dropping the old client and cache."""
-        await self.aclose()
+        """Point at a different phone, dropping the old client and cache.
+
+        The new address and token are checked first, on `/v1/capabilities`:
+        `/health` answers without a token, so it would call a wrong token
+        "connected". On failure the old phone stays configured and the
+        error is raised.
+        """
+        old = (self.base_url, self.token, self._client)
         self.base_url = base_url.rstrip("/")
         self.token = token
         self._client = self._build()
+        try:
+            await self.get("/v1/capabilities")
+        except BaseException:
+            await self._client.aclose()
+            self.base_url, self.token, self._client = old
+            raise
+        await old[2].aclose()
         self.invalidate()
 
     async def aclose(self) -> None:
