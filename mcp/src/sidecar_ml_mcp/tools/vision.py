@@ -7,7 +7,7 @@ import base64
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 
-from ..media import decode_envelope, image_format, resolve_media, save_bytes
+from ..media import check_base64_body, decode_envelope, image_format, resolve_media, save_bytes
 from ..state import get_connection
 
 ROUTES = {
@@ -148,6 +148,7 @@ def register(mcp: FastMCP) -> None:
         await phone.require(ROUTES["compare_images"])
         data_a, _ = await resolve_media(image_a, "image")
         data_b, _ = await resolve_media(image_b, "image")
+        check_base64_body(len(data_a), len(data_b))  # both ride in one body
         return await phone.post_json(
             "/v1/vision/similarity",
             {

@@ -522,7 +522,7 @@ async def speak(request: Request):
         return _error(400, "bad_request", "Invalid JSON body: missing key 'text'")
     for name in ("rate", "pitch"):
         if name in body and not isinstance(body[name], (int, float)):
-            return _error(400, "bad_request", f"Invalid JSON body: '{name}' must be a number")
+            return _error(400, "bad_request", f"Invalid JSON body: expected a number at '{name}'")
     state.received.append({"path": request.url.path, "body": body})
     return JSONResponse(canned("POST /v1/speech/speak"))
 

@@ -31,6 +31,13 @@ The proxy passes the phone's errors through unchanged (status, body and the
 `Retry-After` / `WWW-Authenticate` / `Allow` headers). When the phone can't be
 reached it answers `502 upstream_unreachable`, and when a non-streaming
 request takes longer than the proxy's 180 s it answers `504 upstream_timeout`, in the same error format.
+A request body FastAPI itself rejects (a missing field, a wrong type, an
+unknown chat role) answers `400 bad_request` in the phone's format too, not
+FastAPI's `422`. Connecting to the phone gives up after 10 s.
+
+The proxy has no authentication of its own: it sends `SIDECAR_TOKEN` to the
+phone for everyone who can reach it. Keep it on `127.0.0.1` (uvicorn's
+default) unless you put your own auth in front of it.
 
 The chat endpoint is OpenAI-compatible, so the official SDK also works directly
 (`pip install openai` — it's not in `requirements.txt`):

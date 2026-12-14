@@ -209,5 +209,44 @@ class ProxyUpstreamTest(unittest.TestCase):
         self.assertEqual(closed, [True])
 
 
+
+
+class ProxyValidationEnvelopeTest(unittest.TestCase):
+    """A body FastAPI rejects answers the phone's 400 envelope, not a 422."""
+
+    def setUp(self) -> None:
+        self.sent: list[httpx.Request] = []
+        self.original = fastapi_proxy.phone
+        fastapi_proxy.phone = httpx.AsyncClient(
+            base_url="http://phone.test",
+            transport=httpx.MockTransport(lambda r: self.sent.append(r) or httpx.Response(200, json={})),
+        )
+        self.client = TestClient(fastapi_proxy.app)
+
+    def tearDown(self) -> None:
+        fastapi_proxy.phone = self.original
+
+    def test_a_bad_chat_role_is_a_400_bad_request_envelope(self) -> None:
+        response = self.client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "robot", "content": "hi"}]}
+        )
+        self.assertEqual(response.status_code, 400)
+        error = response.json()["error"]
+        self.assertEqual(error["code"], "bad_request")
+        self.assertEqual(error["type"], "invalid_request_error")
+        self.assertIn("'messages.0.role'", error["message"])
+        self.assertEqual(self.sent, [])
+
+
+class ClientTimeoutTest(unittest.TestCase):
+    def test_connecting_gives_up_after_10_s(self) -> None:
+        import client as client_module
+
+        phone = client_module.SidecarClient("http://phone.test")
+        self.assertEqual(phone._client.timeout.connect, 10.0)
+        self.assertEqual(phone._client.timeout.read, 180.0)
+        phone.close()
+
+
 if __name__ == "__main__":
     unittest.main()

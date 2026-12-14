@@ -183,7 +183,11 @@ class SidecarClient:
         self.retries = retries
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         self._client = httpx.Client(
-            base_url=base_url.rstrip("/"), headers=headers, timeout=timeout
+            base_url=base_url.rstrip("/"),
+            headers=headers,
+            # Connecting gives up after 10 s: a phone that is off the network
+            # shouldn't hang for the full read timeout.
+            timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)),
         )
 
     # ------------------------------------------------------------------ core
