@@ -60,31 +60,59 @@ have the agent call `sidecar_discover` (Bonjour) and `sidecar_connect`.
 
 ## Client configuration
 
-**stdio:**
+**Claude Code** (stdio):
+
+```bash
+claude mcp add sidecar-ml --env SIDECAR_URL=http://192.168.1.20:8080 \
+  -- uvx --from /path/to/Sidecar-ML-Console/mcp sidecar-ml-mcp
+```
+
+**Claude Desktop and other stdio clients** (`claude_desktop_config.json` or
+the client's own `mcpServers` file). A desktop app does not start with your
+shell's `PATH`, so give the full path to the command, e.g. `.venv/bin/sidecar-ml-mcp`
+inside this folder, or the full path to `uvx`:
 
 ```json
 {
   "mcpServers": {
     "sidecar-ml": {
-      "command": "sidecar-ml-mcp",
+      "command": "/full/path/to/uvx",
+      "args": ["--from", "/path/to/Sidecar-ML-Console/mcp", "sidecar-ml-mcp"],
       "env": { "SIDECAR_URL": "http://192.168.1.20:8080" }
     }
   }
 }
 ```
 
-**http:**
+**http** (start the server with `--transport http` first). Claude Code:
+
+```bash
+claude mcp add --transport http sidecar-ml http://127.0.0.1:8765/mcp
+```
+
+or in a `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "sidecar-ml": { "url": "http://127.0.0.1:8765/mcp" }
+    "sidecar-ml": { "type": "http", "url": "http://127.0.0.1:8765/mcp" }
   }
 }
 ```
 
-> The http transport has **no authentication of its own**. Keep it bound to
-> localhost or a trusted LAN, or put a reverse proxy in front of it.
+Claude Desktop's config file is for stdio servers; for http, use its Connectors
+settings or a remote-MCP bridge, or just the stdio entry above.
+
+> The http transport has **no authentication of its own**. Anyone who can reach
+> it can use the phone through it, read local files (a file path passed as an
+> image or audio argument), write files (`save_path`) and point it at another
+> phone (`sidecar_connect`). Keep it bound to localhost (the default), or put an
+> authenticating reverse proxy in front of it.
+
+`sidecar_connect` checks the address and token on the phone (it must answer
+`/v1/capabilities`) before switching, and keeps the current phone if they
+don't work. A token passed to it replaces
+`SIDECAR_TOKEN`; leave it out only for a phone without one.
 
 ## Tools
 
