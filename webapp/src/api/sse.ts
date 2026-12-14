@@ -79,8 +79,10 @@ export async function streamChat(
 }
 
 /**
- * Yields the payload of each `data:` frame, handling chunk-boundary splits.
- * The SSE spec allows CRLF, LF or CR line endings — all are normalized to LF.
+ * Yields the payload of each event, handling chunk-boundary splits. The SSE
+ * spec allows CRLF, LF or CR line endings — all are normalized to LF — and
+ * joins the `data:` lines of one event with LF. Stopping early (the caller
+ * returns at `[DONE]`) cancels the body, so the connection is not left open.
  */
 export async function* parseSSEStream(
   stream: ReadableStream<Uint8Array>,
@@ -91,6 +93,7 @@ export async function* parseSSEStream(
   // A chunk-final CR is held back: it may be half of a CRLF pair whose LF
   // arrives in the next chunk.
   let carry = '';
+  let ended = false;
 
   try {
     while (true) {
@@ -111,19 +114,25 @@ export async function* parseSSEStream(
       while (boundary !== -1) {
         const frame = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
+        const data: string[] = [];
         for (const line of frame.split('\n')) {
           if (line.startsWith('data: ')) {
-            yield line.slice(6);
+            data.push(line.slice(6));
           } else if (line.startsWith('data:')) {
-            yield line.slice(5).trimStart();
+            data.push(line.slice(5).trimStart());
           }
         }
+        if (data.length > 0) yield data.join('\n');
         boundary = buffer.indexOf('\n\n');
       }
 
-      if (done) break;
+      if (done) {
+        ended = true;
+        break;
+      }
     }
   } finally {
+    if (!ended) await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

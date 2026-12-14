@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { ModeTabs } from '../components/EffectControls';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { base64ToBlob } from '../utils/base64';
@@ -62,6 +62,7 @@ export function ImageGenPanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(photo);
     setPrompt('');
     setPhoto(null);
     setImages([]);
@@ -124,6 +125,7 @@ export function ImageGenPanel() {
       <div className="flex flex-wrap items-center gap-3">
         {styles.length > 0 && (
           <select
+            aria-label="Style"
             value={style}
             onChange={(event) => setStyle(event.target.value)}
             className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"
@@ -134,6 +136,7 @@ export function ImageGenPanel() {
           </select>
         )}
         <select
+          aria-label="Number of images"
           value={count}
           onChange={(event) => setCount(Number(event.target.value))}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"

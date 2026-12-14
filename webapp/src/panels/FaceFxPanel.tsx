@@ -9,7 +9,7 @@ import {
 } from '../api/types';
 import { BeforeAfter } from '../components/BeforeAfter';
 import { ControlGroup, ModeTabs, ParameterSlider, PresetChips } from '../components/EffectControls';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { FaceBroadcastView, LiveFaceView } from '../components/LiveFaceView';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
@@ -87,6 +87,7 @@ export function FaceFxPanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(image);
     setImage(null);
     setResult(null);
     setResultUrl(null);

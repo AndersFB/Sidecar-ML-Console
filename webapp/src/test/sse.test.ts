@@ -64,3 +64,27 @@ describe('parseSSEStream', () => {
     expect(events).toEqual(['1', '2']);
   });
 });
+
+describe('parseSSEStream (eleventh pass)', () => {
+  it('joins the data lines of one event with a newline, as the spec says', async () => {
+    const events = await collect(streamOf('data: a\ndata: b\n\ndata: c\n\n'));
+    expect(events).toEqual(['a\nb', 'c']);
+  });
+
+  it('cancels the body when the caller stops early, so the connection closes', async () => {
+    let cancelled = false;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    for await (const data of parseSSEStream(stream)) {
+      if (data === '[DONE]') break;
+    }
+    expect(cancelled).toBe(true);
+  });
+});

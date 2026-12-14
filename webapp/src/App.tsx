@@ -80,6 +80,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => selectPanel(panel.id)}
+                        aria-current={isSelected ? 'page' : undefined}
                         className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
                           isSelected
                             ? 'bg-panel-2 text-ink'

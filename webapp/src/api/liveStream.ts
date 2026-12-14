@@ -255,6 +255,13 @@ export const RECONNECT_ATTEMPT_TIMEOUT_MS = 5000;
  */
 const FATAL_ERROR_WINDOW_MS = 1000;
 
+/**
+ * How long a reconnected session must stay up before the attempt count starts
+ * over. A phone that accepts, sends `ready` and drops again at once would
+ * otherwise be retried every second forever.
+ */
+export const STABLE_SESSION_MS = 10_000;
+
 /** The notice a live view shows while it waits to reconnect. */
 export function reconnectingNotice(attempt: number): string {
   return `Connection lost — reconnecting… (attempt ${attempt} of ${RECONNECT_DELAYS_MS.length})`;
@@ -286,7 +293,8 @@ export interface ReconnectingLiveSocketHandlers {
  * `ready` frame arrived at least once), without the caller closing it and
  * without an error frame just before the close. Then it reconnects after
  * `RECONNECT_DELAYS_MS`, and gives up with `CONNECTION_LOST_MESSAGE` once all
- * attempts have failed. A successful reconnect starts the count over.
+ * attempts have failed. A reconnect that then stays up for
+ * `STABLE_SESSION_MS` starts the count over.
  *
  * A reconnect attempt that the phone rejects before `ready` (an error frame,
  * then a close) is just a failed attempt: it is the phone still holding the
@@ -311,6 +319,8 @@ export class ReconnectingLiveSocket {
   private timer: number | null = null;
   private connectTimer: number | null = null;
   private attempt = 0;
+  /** When the current socket sent `ready` (0 while it has not). */
+  private liveSince = 0;
   private established = false;
   private finished = false;
   /** The phone's reason for refusing the latest reconnect attempt, if it gave one. */
@@ -336,7 +346,7 @@ export class ReconnectingLiveSocket {
         live = true;
         lastServerError = null;
         this.lastRefusal = null;
-        this.attempt = 0;
+        this.liveSince = Date.now();
         this.handlers.onReady?.();
       },
       onMedia: (data) => {
@@ -371,7 +381,10 @@ export class ReconnectingLiveSocket {
           lastServerError !== null && Date.now() - lastServerErrorAt <= FATAL_ERROR_WINDOW_MS;
         if (fatal && !(retrying && !live)) this.stop(lastServerError!);
         else if (!this.established) this.stop(CONNECTION_LOST_MESSAGE);
-        else this.scheduleReconnect();
+        else {
+          if (live && Date.now() - this.liveSince >= STABLE_SESSION_MS) this.attempt = 0;
+          this.scheduleReconnect();
+        }
       },
     });
     this.socket = socket;

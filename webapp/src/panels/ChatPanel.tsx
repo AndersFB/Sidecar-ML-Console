@@ -220,7 +220,12 @@ export function ChatPanel() {
         />
       </details>
 
-      <div className="card flex min-h-72 flex-col gap-3 p-4" data-testid="chat-transcript">
+      <div
+        className="card flex min-h-72 flex-col gap-3 p-4"
+        data-testid="chat-transcript"
+        role="log"
+        aria-label="Conversation"
+      >
         {messages.length === 0 && (
           <p className="m-auto text-sm text-ink-3">
             Talk to the Apple Intelligence model running on the iPhone. Works with any OpenAI
