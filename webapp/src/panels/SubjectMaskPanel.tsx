@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, envelopeToBlob } from '../api/client';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -27,6 +27,7 @@ export function SubjectMaskPanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(image);
     setImage(null);
     setResult(null);
     setError(null);
@@ -52,6 +53,7 @@ export function SubjectMaskPanel() {
       />
       <div className="flex items-center gap-3">
         <select
+          aria-label="Output"
           value={mode}
           onChange={(event) => { invalidate(); setMode(event.target.value as 'cutout' | 'mask'); }}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"

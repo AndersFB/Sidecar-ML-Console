@@ -25,6 +25,15 @@ export function revivePickedImage(stored: PickedImage | null): PickedImage | nul
   return stored ? { file: stored.file, previewUrl: URL.createObjectURL(stored.file) } : stored;
 }
 
+/**
+ * Frees a picked image's preview URL. Clear calls this: the dropzone is
+ * remounted (new key) before it sees the null preview, so a URL revived from
+ * storage would otherwise pin its File until the page unloads.
+ */
+export function releasePickedImage(image: PickedImage | null | undefined): void {
+  if (image?.previewUrl.startsWith('blob:')) URL.revokeObjectURL(image.previewUrl);
+}
+
 export function ImageDropzone({
   onPick,
   label = 'Drop an image or click to browse',

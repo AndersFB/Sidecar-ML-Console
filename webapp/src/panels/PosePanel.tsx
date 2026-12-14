@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { BodyPoseResponse, HandPoseResponse } from '../api/types';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Icon } from '../components/Icon';
 import { LiveCameraView } from '../components/LiveCameraView';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
@@ -32,6 +32,7 @@ export function PosePanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(image);
     setImage(null);
     setResult(null);
     setError(null);
@@ -109,6 +110,7 @@ export function PosePanel() {
       )}
       <div className="flex items-center gap-3">
         <select
+          aria-label="Detect"
           value={mode}
           onChange={(event) => setMode(event.target.value as 'body' | 'hand')}
           className="rounded-lg border border-line bg-navy/70 px-3 py-2 text-sm"

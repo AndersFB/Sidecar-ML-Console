@@ -6,6 +6,7 @@ import {
   ReconnectingLiveSocket,
   RECONNECT_ATTEMPT_TIMEOUT_MS,
   RECONNECT_DELAYS_MS,
+  STABLE_SESSION_MS,
   streamUrl,
   voiceParametersMessage,
   faceParametersMessage,
@@ -236,8 +237,24 @@ describe('ReconnectingLiveSocket', () => {
     vi.advanceTimersByTime(2000);
     latest().emitText({ type: 'ready' });
     expect(onReady).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(STABLE_SESSION_MS);
     drop(latest());
     expect(onReconnecting).toHaveBeenLastCalledWith(1);
+  });
+
+  it('keeps backing off when each reconnect drops right after ready', () => {
+    const onReconnecting = vi.fn();
+    const onStop = vi.fn();
+    new ReconnectingLiveSocket('ws://phone.test/v1/face/stream', { onReconnecting, onStop });
+    latest().emitText({ type: 'ready' });
+    drop(latest());
+    for (const [index, delay] of RECONNECT_DELAYS_MS.entries()) {
+      expect(onReconnecting).toHaveBeenLastCalledWith(index + 1);
+      vi.advanceTimersByTime(delay);
+      latest().emitText({ type: 'ready' });
+      drop(latest());
+    }
+    expect(onStop).toHaveBeenCalledWith(CONNECTION_LOST_MESSAGE);
   });
 
   it('counts a reconnect refused with an error frame as a failed attempt, without surfacing it', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { FacesResponse } from '../api/types';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Icon } from '../components/Icon';
 import { LiveCameraView } from '../components/LiveCameraView';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
@@ -26,6 +26,7 @@ export function FacesPanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(image);
     setImage(null);
     setResult(null);
     setError(null);

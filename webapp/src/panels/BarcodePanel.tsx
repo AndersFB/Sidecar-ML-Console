@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { BarcodesResponse } from '../api/types';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, CopyButton, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { drawImageWithBoxes, drawPreviewUnavailable } from '../utils/overlay';
@@ -23,6 +23,7 @@ export function BarcodePanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(image);
     setImage(null);
     setResult(null);
     setError(null);

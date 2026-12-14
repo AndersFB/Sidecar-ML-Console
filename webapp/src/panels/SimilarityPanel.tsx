@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 import type { SimilarityResponse } from '../api/types';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -29,6 +29,8 @@ export function SimilarityPanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(imageA);
+    releasePickedImage(imageB);
     setImageA(null);
     setImageB(null);
     setResult(null);

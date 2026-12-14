@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, envelopeToBlob } from '../api/client';
 import type { DocumentResponse } from '../api/types';
-import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
@@ -33,6 +33,7 @@ export function DocumentPanel() {
 
   const clear = () => {
     invalidate();
+    releasePickedImage(image);
     setImage(null);
     setResult(null);
     setScan(null);

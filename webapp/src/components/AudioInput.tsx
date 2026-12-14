@@ -130,7 +130,7 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
       <p className="text-xs text-ink-3">
         WAV, M4A/AAC, MP3, AIFF, CAF or FLAC. Mic recordings are encoded to WAV in the browser.
       </p>
-      {micError && <p className="text-xs text-amber-a">{micError}</p>}
+      {micError && <p role="alert" className="text-xs text-amber-a">{micError}</p>}
       <input
         ref={inputRef}
         type="file"
