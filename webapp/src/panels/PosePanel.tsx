@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { LiveCameraView } from '../components/LiveCameraView';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
-import { drawImageWithPoints, drawSkeletons } from '../utils/overlay';
+import { drawImageWithPoints, drawPreviewUnavailable, drawSkeletons, placedJoints } from '../utils/overlay';
 import { useLatestRequest } from '../utils/useLatestRequest';
 import { usePersistentState } from '../utils/usePersistentState';
 import { useStoredState } from '../utils/useStoredState';
@@ -48,6 +48,7 @@ export function PosePanel() {
     const canvas = canvasRef.current;
     if (!canvas || !result || !image) return;
     const element = new Image();
+    element.onerror = () => drawPreviewUnavailable(canvas);
     element.onload = () => {
       if (result.kind === 'body') {
         drawSkeletons(canvas, element, result.response.persons);
@@ -55,13 +56,14 @@ export function PosePanel() {
         drawImageWithPoints(
           canvas,
           element,
-          result.response.hands.map((hand) => Object.values(hand.joints)),
+          result.response.hands.map((hand) => placedJoints(hand.joints)),
         );
       }
     };
     element.src = image.previewUrl;
     return () => {
       element.onload = null;
+      element.onerror = null;
     };
   }, [result, image, live]);
 

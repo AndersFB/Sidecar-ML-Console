@@ -8,6 +8,15 @@ import { Button } from './Primitives';
  * realistic clip and still well under the server's 50 MB upload cap. */
 const MAX_RECORDING_MS = 5 * 60 * 1000;
 
+/** The localhost hint only explains a page that isn't a secure context; a
+ * denied permission or a missing mic got it too. */
+export function micErrorMessage(error: unknown, secureContext: boolean): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  if (typeof message !== 'string') return 'Microphone unavailable';
+  const hint = secureContext ? '' : ' (mic capture needs https or http://localhost)';
+  return `Microphone unavailable: ${message}${hint}`;
+}
+
 /** File upload + microphone recording (encoded to WAV client-side). */
 export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -98,9 +107,7 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
       recorderRef.current?.discard();
       setRecording(false);
       setMicError(
-        error instanceof Error
-          ? `Microphone unavailable: ${error.message} (mic capture needs http://localhost)`
-          : 'Microphone unavailable',
+        micErrorMessage(error, window.isSecureContext),
       );
     }
   };

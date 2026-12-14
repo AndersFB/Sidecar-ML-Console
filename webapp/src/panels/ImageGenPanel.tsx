@@ -71,6 +71,10 @@ export function ImageGenPanel() {
   /** Restyling needs a photo; the prompt is optional there and required here. */
   const ready = mode === 'generate' ? Boolean(prompt.trim()) : photo !== null;
 
+  // Only a style the menu offers: if the list failed to load the menu is
+  // hidden, and a saved style the phone dropped was still sent → 400.
+  const sentStyle = style && styles.includes(style) ? style : undefined;
+
   const run = async () => {
     // Branch before the call rather than inside it, so `photo` narrows.
     if (mode === 'stylize' && !photo) return;
@@ -84,9 +88,9 @@ export function ImageGenPanel() {
               photo.file,
               prompt.trim() || undefined,
               count,
-              style || undefined,
+              sentStyle,
             )
-          : api.imageGenerate(config, prompt, count, style || undefined),
+          : api.imageGenerate(config, prompt, count, sentStyle),
       (response) =>
         setImages(response.data.map((item) => base64ToBlob(item.b64_json, 'image/png'))),
       (err) => setError(err instanceof Error ? err.message : String(err)),

@@ -182,6 +182,26 @@ export function drawLiveOverlay(canvas: HTMLCanvasElement, detections: LiveDetec
   } else if (detections.mode === 'body' && detections.persons) {
     paintSkeletons(ctx, canvas.width, 1, detections.persons);
   } else if (detections.mode === 'hands' && detections.hands) {
-    paintPoints(ctx, canvas.width, 1, detections.hands.map((hand) => Object.values(hand.joints)));
+    paintPoints(ctx, canvas.width, 1, detections.hands.map((hand) => placedJoints(hand.joints)));
   }
+}
+
+/** Joints Vision placed with some confidence — the body skeleton's filter,
+ * now shared with hands, which drew every joint (unplaced ones at 0,0). */
+export function placedJoints(joints: Record<string, Joint>): Joint[] {
+  return Object.values(joints).filter((joint) => joint.confidence > 0.2);
+}
+
+/** The server read the image but this browser can't (HEIC outside Safari):
+ * say so on the canvas instead of leaving it blank. */
+export function drawPreviewUnavailable(canvas: HTMLCanvasElement): void {
+  canvas.width = 600;
+  canvas.height = 120;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('This browser can’t preview this image format; the results below still apply.', 300, 60, 580);
 }

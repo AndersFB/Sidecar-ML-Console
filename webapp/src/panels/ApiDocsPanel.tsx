@@ -51,7 +51,7 @@ function EndpointCard({ endpoint, base }: { endpoint: EndpointDoc; base: string 
               no auth
             </span>
           )}
-          <CopyButton text={`${base}${endpoint.path}`} />
+          <CopyButton text={copyUrl(base, endpoint)} />
         </div>
 
         <p className="text-sm leading-relaxed text-ink-2">{endpoint.summary}</p>
@@ -75,6 +75,13 @@ function EndpointCard({ endpoint, base }: { endpoint: EndpointDoc; base: string 
   );
 }
 
+/** The live streams are WebSockets: copying them as http:// gave a URL a
+ * WebSocket client can't open. */
+export function copyUrl(base: string, endpoint: Pick<EndpointDoc, 'path'>): string {
+  const url = `${base}${endpoint.path}`;
+  return endpoint.path.endsWith('/stream') ? url.replace(/^http/, 'ws') : url;
+}
+
 export function ApiDocsPanel() {
   const { status, connectedConfig } = useConnection();
   const [filter, setFilter] = useState('');
@@ -93,7 +100,9 @@ export function ApiDocsPanel() {
         (endpoint) =>
           endpoint.path.toLowerCase().includes(query) ||
           endpoint.summary.toLowerCase().includes(query) ||
-          group.title.toLowerCase().includes(query),
+          group.title.toLowerCase().includes(query) ||
+          endpoint.method.toLowerCase().includes(query) ||
+          (endpoint.params ?? []).some((param) => param.name.toLowerCase().includes(query)),
       ),
     })).filter((group) => group.endpoints.length > 0);
   }, [filter]);

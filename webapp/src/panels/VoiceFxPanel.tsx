@@ -112,6 +112,9 @@ export function VoiceFxPanel() {
     setAudio(null);
     setResultUrl(null);
     setSourceUrl(null);
+    // The re-speak result is this clip's too: it stayed after Clear.
+    setRespeak(null);
+    setRespeakUrl(null);
     setError(null);
     setInputKey((key) => key + 1);
   };
@@ -255,7 +258,7 @@ export function VoiceFxPanel() {
             <Button onClick={() => void runTransform()} disabled={!audio || busy}>
               Transform
             </Button>
-            <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !resultUrl)}>
+            <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !resultUrl && !respeak && !error)}>
               Clear
             </Button>
             {busy && <Spinner label="Transforming on-device…" />}
