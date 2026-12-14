@@ -327,7 +327,8 @@ With a token set in the app, add it to the URL — `?token=<token>`, or
 `&token=<token>` after `?preset=` — since an `<img>` or player can't send a
 header. The app's Dashboard copies the link with the token already in it.
 
-**Python:** `phone.face_broadcast(preset="cartoon")`
+**Python:** the generator connects when you iterate it:
+`for chunk in phone.face_broadcast(out="cam.mjpeg", preset="cartoon"): ...`
 
 ### `GET /v1/voice/broadcast`
 
@@ -341,11 +342,17 @@ ffplay 'http://PHONE:8080/v1/voice/broadcast?preset=robot'
 
 With a token set, add `&token=<token>` the same way.
 
-**Python:** `phone.voice_broadcast(preset="robot")`
+**Python:** the generator connects when you iterate it:
+`for chunk in phone.voice_broadcast(out="mic.wav", preset="robot"): ...`
+A file saved this way keeps the unknown-size header (`0xFFFFFFFF`), which
+some WAV readers reject.
 
 Broadcasts are **off by default**: until the phone's owner turns on
 Settings → Allow broadcasts in the app, both routes answer
 `403 forbidden` and never turn the camera or microphone on. Turning the switch
 off also ends broadcasts that are running. Both routes answer
 `503 capability_unavailable` when the app isn't supplying capture — the camera
-and microphone belong to the app process, not the server package.
+and microphone belong to the app process, not the server package. While a
+screen in the app is using the camera or microphone, the matching broadcast
+answers `429 busy` ("… Close it to broadcast."); `Retry-After` won't help until
+that screen is closed.

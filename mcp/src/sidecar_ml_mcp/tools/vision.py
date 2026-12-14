@@ -101,7 +101,8 @@ def register(mcp: FastMCP) -> None:
             {"top_k": top_k, "min_confidence": min_confidence},
         )
 
-    @mcp.tool(tags={"vision"}, annotations={"readOnlyHint": True})
+    # Not read-only: `save_path` writes a file.
+    @mcp.tool(tags={"vision"})
     async def image_embedding(image: str, save_path: str | None = None) -> dict:
         """Compute an image embedding vector for similarity search or clustering.
 

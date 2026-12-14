@@ -79,7 +79,7 @@ curl http://PHONE:8080/v1/chat/completions -H 'Content-Type: application/json' -
 }
 ```
 
-`usage` is estimated (characters ÷ 4) and flagged `"estimated": true`.
+`usage` is estimated (characters ÷ 4, at least 1 for a non-empty reply) and flagged `"estimated": true`.
 `finish_reason` is `"length"` when the answer used the whole `max_tokens`
 budget, judged by the model's own token count; on iOS before 26.4, where that
 count isn't available, it is always `"stop"`.
