@@ -7,7 +7,11 @@ function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   const opened: Promise<IDBDatabase> = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    // Guarded so a later version bump can add stores without the existing
+    // one throwing a ConstraintError (which failed every open, silently).
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+    };
     request.onsuccess = () => {
       const db = request.result;
       // A connection the browser closes (Safari in the background, site data

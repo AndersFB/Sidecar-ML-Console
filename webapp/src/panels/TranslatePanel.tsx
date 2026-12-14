@@ -67,7 +67,7 @@ export function TranslatePanel() {
     setError(null);
     setResult(null);
     await request(
-      () => api.translate(config, [text], source || undefined, target),
+      () => api.translate(config, [text.trim()], source || undefined, target),
       (response) => setResult(response.translations[0]?.text ?? ''),
       (err) => setError(err instanceof Error ? err.message : String(err)),
     );
