@@ -19,7 +19,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.types import Image
 
-from ..media import decode_envelope, image_format, resolve_media, save_bytes
+from ..media import check_base64_body, decode_envelope, image_format, resolve_media, save_bytes
 from ..state import get_connection
 
 ROUTES = {
@@ -64,6 +64,7 @@ async def _post_effect(
     data, content_type = await resolve_media(media, kind)
     if parameters is None:
         return await phone.post_raw(path, data, content_type, query)
+    check_base64_body(len(data))
     return await phone.post_json(
         path,
         {f"{kind}_base64": base64.b64encode(data).decode(), "parameters": parameters},
@@ -116,6 +117,7 @@ def _save_audio(envelope: dict, save_path: str | None, extra: dict) -> dict:
 
 async def _b64(media: str, kind: str) -> str:
     data, _ = await resolve_media(media, kind)
+    check_base64_body(len(data))
     return base64.b64encode(data).decode()
 
 

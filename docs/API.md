@@ -114,9 +114,9 @@ Settings and dashboard show the no-token warning.
   boolean, and clamp an out-of-range number.
 - **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`).
   Base64 in a JSON body adds a third, so a file sent that way tops out near
-  37 MB; send larger files as raw bytes or multipart.
-  images analyzed at full resolution are capped at 100 megapixels
-  (`413 image_too_large`, checked before decoding), and at 50 megapixels on
+  37 MB; send larger files as raw bytes. Images analyzed at full
+  resolution are capped at 100 megapixels (`413 image_too_large`, checked
+  before decoding), and at 50 megapixels on
   the routes that render a full-size result image (`/v1/face/transform`,
   `/v1/vision/subject-mask`, `/v1/vision/document` with `correct=true`), so a
   48 MP phone photo (8064×6048) still fits; a request whose

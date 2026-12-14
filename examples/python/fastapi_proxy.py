@@ -38,6 +38,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response, StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
@@ -53,7 +54,10 @@ async def lifespan(_: FastAPI):
     global phone
     headers = {"Authorization": f"Bearer {SIDECAR_TOKEN}"} if SIDECAR_TOKEN else {}
     # Above the phone's 120 s request timeout, so its JSON 504 comes through.
-    phone = httpx.AsyncClient(base_url=SIDECAR_URL, headers=headers, timeout=180)
+    # Connecting gives up after 10 s, so an unreachable phone fails fast.
+    phone = httpx.AsyncClient(
+        base_url=SIDECAR_URL, headers=headers, timeout=httpx.Timeout(180, connect=10)
+    )
     logger.info(f"proxying every endpoint to {SIDECAR_URL} — Swagger UI at /docs")
     yield
     await phone.aclose()
@@ -109,6 +113,25 @@ async def _phone_unreachable(_: Request, exc: httpx.TransportError) -> Response:
             "type": "timeout_error" if timed_out else "service_unavailable_error",
         }}),
         status_code=status,
+        media_type="application/json",
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def _bad_request(_: Request, exc: RequestValidationError) -> Response:
+    # FastAPI's own check answered 422 `{"detail": [...]}`; clients of the
+    # phone expect its 400 `bad_request` envelope, path written as the phone
+    # writes it ('messages.0.role').
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    where = ("body", "query", "form", "path", "header", "cookie")
+    path = ".".join(str(part) for part in first.get("loc", ()) if part not in where)
+    reason = first.get("msg", "invalid request")
+    message = f"Invalid request: {reason} at '{path}'" if path else f"Invalid request: {reason}"
+    return Response(
+        content=json.dumps({"error": {
+            "code": "bad_request", "message": message, "type": "invalid_request_error"}}),
+        status_code=400,
         media_type="application/json",
     )
 

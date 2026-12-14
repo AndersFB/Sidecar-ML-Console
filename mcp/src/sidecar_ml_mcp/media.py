@@ -67,7 +67,8 @@ def sniff_content_type(data: bytes) -> str | None:
     if data.startswith(b"ID3"):
         return "audio/mpeg"
     # ADTS AAC and bare MP3 frame sync both start 0xFF; check ADTS first.
-    if data[0:2] in (b"\xff\xf1", b"\xff\xf9"):
+    # Layer bits 00 (FF F0/F1/F8/F9), as the phone sniffs it.
+    if len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xF6) == 0xF0:
         return "audio/aac"
     if data[0] == 0xFF and (data[1] & 0xE0) == 0xE0:
         return "audio/mpeg"
@@ -112,6 +113,24 @@ def _check_size(n: int, source: str) -> None:
         )
     if n == 0:
         raise ToolError(f"{source} is empty.")
+
+
+# Room for the JSON keys and the other fields next to the base64 payload.
+_JSON_OVERHEAD = 64 * 1024
+
+
+def check_base64_body(*sizes: int) -> None:
+    """Media sent base64-encoded in a JSON body grows by a third, so the
+    50 MB request cap holds about 37 MB of media. Checked before sending, as
+    the raw-upload cap is, instead of a 413 that names the 50 MB cap."""
+    encoded = sum(4 * ((n + 2) // 3) for n in sizes) + _JSON_OVERHEAD
+    if encoded > MAX_BYTES:
+        raw = sum(sizes) / 1_048_576
+        raise ToolError(
+            f"This tool sends the media base64-encoded in JSON, which adds a third: "
+            f"{raw:.1f} MB becomes {encoded / 1_048_576:.1f} MB, over the phone's 50 MB "
+            "request cap (about 37 MB of media). Downscale the image or trim the audio first."
+        )
 
 
 def _decode_base64(payload: str) -> bytes:

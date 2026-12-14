@@ -9,7 +9,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.types import Image
 
-from ..media import resolve_media, save_bytes
+from ..media import check_base64_body, resolve_media, save_bytes
 from ..state import get_connection
 
 ROUTES = {
@@ -119,6 +119,7 @@ def register(mcp: FastMCP) -> None:
         phone = get_connection()
         await phone.require(ROUTES["stylize_photo"])
         data, _ = await resolve_media(image, "image")
+        check_base64_body(len(data))
         result = await phone.post_json(
             "/v1/images/stylize",
             {

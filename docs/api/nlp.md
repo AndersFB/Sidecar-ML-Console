@@ -85,7 +85,9 @@ from all texts joined (falling back to English), so batch texts of the same
 language. Embeddings from the same model/language are mutually comparable.
 
 Errors: `501 not_implemented` when the device has no sentence-embedding model
-for the detected language; `400` when a text cannot be embedded, when
+for the detected language; `400` when a text is blank (empty or whitespace
+only; the message names it, e.g. `'texts[2]' must not be empty.`), when a text
+cannot be embedded, when
 `texts` has more than 256 items (checked before any work; the message names
 the limit, e.g. `'texts' has 300 items; the limit is 256.`), or when a text
 has more than 10 000 characters (the message names the field, e.g.
@@ -122,6 +124,7 @@ curl http://PHONE:8080/v1/nlp/similarity -H 'Content-Type: application/json' -d 
 decimals.
 
 A longer text → `400 bad_request` naming the field, e.g.
-`'text_a' has 12000 characters; the limit is 10000.`
+`'text_a' has 12000 characters; the limit is 10000.` A blank text → `400`
+`'text_b' must not be empty.`
 
 **Python:** `phone.text_similarity("cat", "kitten")`
