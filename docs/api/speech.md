@@ -104,7 +104,9 @@ curl 'http://PHONE:8080/v1/speech/transcribe?locale=en-US' \
 ```
 
 `locale` echoes the locale actually used (after matching). Segment times are
-seconds with two decimals. Silent or speechless audio answers `200` with
+seconds with two decimals. `text` joins the segments with a space, or with
+none for languages written without spaces (Japanese, Chinese, Cantonese,
+Thai, Lao, Khmer, Burmese, Tibetan). Silent or speechless audio answers `200` with
 `text: ""` and `segments: []`.
 
 Errors:
