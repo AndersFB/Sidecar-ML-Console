@@ -547,6 +547,10 @@ class SidecarClient:
         auth = self._client.headers.get("Authorization", "")
         if auth.startswith("Bearer "):
             url = url.copy_add_param("token", auth[7:])
+        # The live streams are WebSockets: an http:// URL is refused by a
+        # `websockets` client (the broadcasts stay http for ffplay/VLC).
+        if path.rstrip("/").endswith("/stream"):
+            url = url.copy_with(scheme="wss" if url.scheme == "https" else "ws")
         return str(url)
 
     def face_broadcast(self, out: str | Path | None = None, **params: Any) -> Iterator[bytes]:

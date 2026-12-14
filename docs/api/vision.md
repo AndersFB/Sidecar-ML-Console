@@ -80,7 +80,7 @@ code.
 
 | Query | Default | Notes |
 |---|---|---|
-| `symbologies` | all | Comma-separated filter: `qr`, `aztec`, `code128`, `code39`, `code93`, `ean13`, `ean8`, `pdf417`, `datamatrix`, `upce`, `itf14`, `codabar`, `microqr` (an unknown name → `400`; blank entries are ignored, and an empty list means all) |
+| `symbologies` | all | Comma-separated filter: `qr`, `aztec`, `code128`, `code39`, `code93`, `ean13`, `ean8`, `pdf417`, `datamatrix`, `upce`, `itf14`, `codabar`, `microqr` (an unknown name → `400`; blank entries are ignored, and an empty list means all). Results can name other Vision symbologies, lowercased (for example `code39checksum` or `i2of5`) |
 
 ```bash
 curl 'http://PHONE:8080/v1/vision/barcodes?symbologies=qr,ean13' \
@@ -225,6 +225,8 @@ curl 'http://PHONE:8080/v1/vision/person-segmentation?quality=accurate' \
 
 Same output convention as `subject-mask`: raw PNG with `Accept: image/png`,
 JSON envelope (`content_type`, `data_base64`, `width`, `height`) otherwise.
+Unlike `subject-mask`, the mask is at the model's resolution, not the photo's:
+read its size from `width`/`height` and scale it up to overlay the image.
 
 **Python:** `phone.person_segmentation("photo.jpg", "mask.png", quality="accurate")`
 

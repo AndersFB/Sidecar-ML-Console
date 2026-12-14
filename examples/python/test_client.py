@@ -401,5 +401,86 @@ class BusyRetryTest(unittest.TestCase):
             SidecarClient("http://phone.test", retries=-1)
 
 
+class RouteTableTest(unittest.TestCase):
+    """Every client method not pinned above: the method and path it calls, and
+    where its options go. A renamed route or a field moved between query and
+    body fails here instead of on a phone."""
+
+    def setUp(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            return httpx.Response(200, json={
+                **ENVELOPE, "styles": [], "data": [], "voices": [], "labels": [],
+                "translations": [{"text": "Hallo"}],
+            })
+
+        self.phone = SidecarClient("http://phone.test")
+        self.phone._client = httpx.Client(
+            base_url="http://phone.test", transport=httpx.MockTransport(handler)
+        )
+        self.tmp = tempfile.TemporaryDirectory()
+        self.media = Path(self.tmp.name) / "in.bin"
+        self.media.write_bytes(b"\x89PNG fake")
+
+    def tearDown(self) -> None:
+        self.phone.close()
+        self.tmp.cleanup()
+
+    def test_each_method_calls_its_route(self) -> None:
+        m = self.media
+        cases = [
+            (lambda: self.phone.info(), "GET", "/", {}),
+            (lambda: self.phone.capabilities(), "GET", "/v1/capabilities", {}),
+            (lambda: self.phone.models(), "GET", "/v1/models", {}),
+            (lambda: self.phone.face_presets(), "GET", "/v1/face/presets", {}),
+            (lambda: self.phone.voice_presets(), "GET", "/v1/voice/presets", {}),
+            (lambda: self.phone.image_styles(), "GET", "/v1/images/styles", {}),
+            (lambda: self.phone.voices(), "GET", "/v1/speech/voices", {}),
+            (lambda: self.phone.transcribe_locales(), "GET", "/v1/speech/transcribe/locales", {}),
+            (lambda: self.phone.sound_labels(), "GET", "/v1/sound/labels", {}),
+            (lambda: self.phone.translation_languages("en", "de"), "GET",
+             "/v1/translation/languages", {"source": "en", "target": "de"}),
+            (lambda: self.phone.feature_print(m), "POST", "/v1/vision/feature-print", {}),
+            (lambda: self.phone.faces(m), "POST", "/v1/vision/faces", {}),
+            (lambda: self.phone.body_pose(m), "POST", "/v1/vision/body-pose", {}),
+            (lambda: self.phone.hand_pose(m, max_hands=3), "POST", "/v1/vision/hand-pose",
+             {"max_hands": "3"}),
+            (lambda: self.phone.voice_analyze(m), "POST", "/v1/voice/analyze", {}),
+            (lambda: self.phone.shazam(m), "POST", "/v1/shazam/match", {}),
+            (lambda: self.phone.similarity(m, m), "POST", "/v1/vision/similarity", {}),
+            (lambda: self.phone.generate_image("a cat", n=2), "POST", "/v1/images/generations", {}),
+            (lambda: self.phone.analyze_text("Hi"), "POST", "/v1/nlp/analyze", {}),
+            (lambda: self.phone.text_similarity("a", "b"), "POST", "/v1/nlp/similarity", {}),
+            (lambda: self.phone.translate("Hi", target="de"), "POST", "/v1/translation/translate", {}),
+        ]
+        for call, method, path, query in cases:
+            with self.subTest(path=path):
+                call()
+                sent = self.requests[-1]
+                self.assertEqual((sent.method, sent.url.path), (method, path))
+                self.assertEqual(dict(sent.url.params), query)
+
+    def test_json_routes_use_the_documented_field_names(self) -> None:
+        def body() -> dict:
+            return json.loads(self.requests[-1].content)
+
+        self.phone.similarity(self.media, self.media)
+        self.assertEqual(set(body()), {"image_a_base64", "image_b_base64"})
+        self.phone.text_similarity("a", "b")
+        self.assertEqual(body(), {"text_a": "a", "text_b": "b"})
+        self.phone.generate_image("a cat", n=2, style="sketch")
+        self.assertEqual(body(), {"prompt": "a cat", "n": 2, "style": "sketch"})
+        self.phone.translate("Hi", target="de")
+        self.assertEqual(body()["target"], "de")
+        self.assertEqual(body()["text"], "Hi")
+
+    def test_stream_urls_use_websocket_schemes(self) -> None:
+        # Before, stream_url gave http:// for the WebSocket routes.
+        self.assertTrue(self.phone.stream_url("/v1/voice/stream").startswith("ws://phone.test"))
+        self.assertTrue(self.phone.stream_url("/v1/face/broadcast").startswith("http://phone.test"))
+
+
 if __name__ == "__main__":
     unittest.main()

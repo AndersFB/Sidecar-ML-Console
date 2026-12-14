@@ -15,7 +15,7 @@ the phone — it is returned to you as 16-bit PCM WAV.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `text` | string, **required** | Up to 5000 characters; empty or whitespace-only → `400` |
+| `text` | string, **required** | Plain text, up to 5000 characters (SSML is not supported: tags are read aloud); empty or whitespace-only → `400` |
 | `voice` | string | A voice `identifier` from [`GET /v1/speech/voices`](#get-v1speechvoices), or a BCP-47 language code (best voice for that language). Default: the system `en-US` voice. Unknown values → `400` |
 | `rate` | number | Speaking rate 0–1 (clamped), default ≈ 0.5 |
 | `pitch` | number | Pitch multiplier 0.5–2 (clamped), default 1 |
@@ -104,7 +104,8 @@ curl 'http://PHONE:8080/v1/speech/transcribe?locale=en-US' \
 ```
 
 `locale` echoes the locale actually used (after matching). Segment times are
-seconds with two decimals.
+seconds with two decimals. Silent or speechless audio answers `200` with
+`text: ""` and `segments: []`.
 
 Errors:
 

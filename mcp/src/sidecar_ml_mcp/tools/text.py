@@ -31,7 +31,8 @@ def register(mcp: FastMCP) -> None:
             features: Subset of ["language", "sentiment", "entities", "tokens"]
                 (case-insensitive; an unknown name or an empty list is rejected).
                 Defaults to all four. Narrow it to keep the response small —
-                "tokens" returns a lemma and part of speech for every word.
+                "tokens" returns a lemma and part of speech for every word and
+                punctuation mark.
         """
         if features is not None:
             unknown = {f.lower() for f in features} - VALID_FEATURES

@@ -65,7 +65,8 @@ def register(mcp: FastMCP) -> None:
 
         The only capability that leaves the device — the audio fingerprint of the
         first 12 seconds is sent to Apple for catalog matching. Everything else
-        in this server runs entirely on the phone. Send at least 3 seconds of
+        in this server runs on the phone (installing a speech or translation
+        model downloads it from Apple; your audio and text stay on the phone). Send at least 3 seconds of
         the song; a shorter or silent clip answers 400.
 
         Args:

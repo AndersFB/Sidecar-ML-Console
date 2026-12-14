@@ -202,7 +202,8 @@ message is the exception, where a missing key keeps its current value (see
 ### `POST /v1/face/transform`
 
 Reshapes and restyles every face in the photo. Same three-layer resolution as
-the voice transform: `preset`, then `parameters`, then query overrides.
+the voice transform: `preset`, then `parameters`, then query overrides. It
+shares the two vision slots with the `/v1/vision/*` routes.
 
 | Query | Notes |
 |---|---|
