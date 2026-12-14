@@ -93,7 +93,7 @@ export function ConnectionPanel() {
       </button>
 
       {status === 'offline' && error && (
-        <p className="text-xs text-coral">
+        <p role="alert" className="text-xs text-coral">
           {error}
           {errorKind === 'network' && ' — is the Sidecar ML app open with the server running?'}
           {errorKind === 'unauthorized' &&

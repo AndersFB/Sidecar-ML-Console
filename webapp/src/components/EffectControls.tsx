@@ -6,6 +6,8 @@
  * api/types.ts), so a slider can never ask for a value the phone will reject.
  */
 
+import type { KeyboardEvent } from 'react';
+
 export interface Limits {
   min: number;
   max: number;
@@ -96,6 +98,27 @@ export function PresetChips({
   );
 }
 
+/**
+ * Where Left/Right, Home or End moves in a horizontal tab list (wrapping), or
+ * null. Up/Down are left alone so they still scroll the page.
+ */
+export function nextTabIndex(key: string, current: number, count: number): number | null {
+  if (count === 0) return null;
+  const from = current < 0 ? 0 : current;
+  switch (key) {
+    case 'ArrowRight':
+      return (from + 1) % count;
+    case 'ArrowLeft':
+      return (from - 1 + count) % count;
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return null;
+  }
+}
+
 export function ModeTabs<T extends string>({
   modes,
   active,
@@ -105,14 +128,28 @@ export function ModeTabs<T extends string>({
   active: T;
   onSelect: (id: T) => void;
 }) {
+  // Tab pattern: one tab stop, Left/Right (and Home/End) move between modes.
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = nextTabIndex(event.key, modes.findIndex((m) => m.id === active), modes.length);
+    if (next === null) return;
+    event.preventDefault();
+    onSelect(modes[next].id);
+    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    buttons[next]?.focus();
+  };
   return (
-    <div className="flex flex-wrap gap-1 rounded-xl border border-line bg-navy/40 p-1" role="tablist">
+    <div
+      className="flex flex-wrap gap-1 rounded-xl border border-line bg-navy/40 p-1"
+      role="tablist"
+      onKeyDown={onKeyDown}
+    >
       {modes.map((mode) => (
         <button
           key={mode.id}
           type="button"
           role="tab"
           aria-selected={active === mode.id}
+          tabIndex={active === mode.id ? 0 : -1}
           onClick={() => onSelect(mode.id)}
           className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
             active === mode.id
