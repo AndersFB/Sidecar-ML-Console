@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { LiveCameraView } from '../components/LiveCameraView';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
-import { drawImageWithPoints } from '../utils/overlay';
+import { drawImageWithPoints, drawPreviewUnavailable } from '../utils/overlay';
 import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -42,6 +42,7 @@ export function FacesPanel() {
     const canvas = canvasRef.current;
     if (!canvas || !result || !image) return;
     const element = new Image();
+    element.onerror = () => drawPreviewUnavailable(canvas);
     element.onload = () =>
       drawImageWithPoints(
         canvas,
@@ -51,6 +52,7 @@ export function FacesPanel() {
     element.src = image.previewUrl;
     return () => {
       element.onload = null;
+      element.onerror = null;
     };
   }, [result, image, live]);
 

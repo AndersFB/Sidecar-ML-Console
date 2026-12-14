@@ -4,7 +4,7 @@ import type { OcrResponse } from '../api/types';
 import { ImageDropzone, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Button, Card, CopyButton, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
-import { drawImageWithBoxes } from '../utils/overlay';
+import { drawImageWithBoxes, drawPreviewUnavailable } from '../utils/overlay';
 import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -34,6 +34,7 @@ export function OcrPanel() {
     const canvas = canvasRef.current;
     if (!canvas || !result || !image) return;
     const element = new Image();
+    element.onerror = () => drawPreviewUnavailable(canvas);
     element.onload = () =>
       drawImageWithBoxes(
         canvas,
@@ -43,6 +44,7 @@ export function OcrPanel() {
     element.src = image.previewUrl;
     return () => {
       element.onload = null;
+      element.onerror = null;
     };
   }, [result, image]);
 

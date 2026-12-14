@@ -80,7 +80,7 @@ export function SoundPanel() {
                   </span>{' '}
                   {window.classifications
                     .slice(0, 3)
-                    .map((item) => `${item.label} ${(item.confidence * 100).toFixed(0)}%`)
+                    .map((item) => `${item.label.replaceAll('_', ' ')} ${(item.confidence * 100).toFixed(0)}%`)
                     .join(' · ') || '—'}
                 </li>
               ))}
