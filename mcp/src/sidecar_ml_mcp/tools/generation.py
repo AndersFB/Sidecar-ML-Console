@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from pathlib import PurePath
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -18,6 +19,13 @@ ROUTES = {
     "phone_chat": "POST /v1/chat/completions",
     "list_models": "GET /v1/models",
 }
+
+
+def numbered_path(path: str, number: int) -> str:
+    """`out.png` → `out-2.png`; only the file name's extension counts, so a
+    dotted folder (`/tmp/a.b/img`) stays intact."""
+    pure = PurePath(path)
+    return str(pure.with_name(f"{pure.stem}-{number}{pure.suffix}"))
 
 
 def _image_blocks(result: dict, save_path: str | None, meta: dict) -> list:
@@ -38,8 +46,7 @@ def _image_blocks(result: dict, save_path: str | None, meta: dict) -> list:
         if save_path:
             target = save_path
             if len(items) > 1:
-                stem, _, ext = save_path.rpartition(".")
-                target = f"{stem}-{index + 1}.{ext}" if stem else f"{save_path}-{index + 1}"
+                target = numbered_path(save_path, index + 1)
             saved.append(save_bytes(data, target))
     summary: dict = {"count": len(blocks)}
     summary.update({key: value for key, value in meta.items() if value is not None})
@@ -71,8 +78,8 @@ def register(mcp: FastMCP) -> None:
             n: How many images to generate, 1-4 (the phone rejects anything else).
             style: A style from list_image_styles, e.g. "illustration",
                 "animation", "sketch". Device-dependent.
-            save_path: Optional path to write the first image. With n > 1 the rest
-                get a numeric suffix.
+            save_path: Optional path to write the image to. With n > 1 every
+                image gets a numeric suffix (out-1.png, out-2.png, ...).
         """
         _check_n(n)
         phone = get_connection()
@@ -105,8 +112,8 @@ def register(mcp: FastMCP) -> None:
             prompt: Optional text concept layered on top of the photo.
             n: How many images to generate, 1-4 (the phone rejects anything else).
             style: A style from list_image_styles, e.g. "illustration".
-            save_path: Optional path to write the first image. With n > 1 the rest
-                get a numeric suffix.
+            save_path: Optional path to write the image to. With n > 1 every
+                image gets a numeric suffix (out-1.png, out-2.png, ...).
         """
         _check_n(n)
         phone = get_connection()

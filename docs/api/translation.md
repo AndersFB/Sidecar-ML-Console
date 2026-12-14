@@ -57,7 +57,10 @@ curl http://PHONE:8080/v1/translation/translate -H 'Content-Type: application/js
 }
 ```
 
-`translations` preserves input order. Each item carries the translated
+`translations` preserves input order. Blank texts (empty or whitespace only)
+come back unchanged and are never sent to the translator; with only blank texts
+and no `source`, the phone skips detection and the language-pair check (a
+sent `source` is still checked). Each item carries the translated
 `text`. (A `detected_source` field is defined in the schema for reporting
 auto-detected source languages, but current builds do not populate it.)
 

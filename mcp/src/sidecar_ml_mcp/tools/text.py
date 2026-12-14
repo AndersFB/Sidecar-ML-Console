@@ -46,7 +46,9 @@ def register(mcp: FastMCP) -> None:
             "/v1/nlp/analyze", {"text": text, "features": features}
         )
 
-    @mcp.tool(tags={"text"}, annotations={"readOnlyHint": True})
+    # Not read-only: `save_path` writes a file, and clients may auto-approve
+    # read-only tools.
+    @mcp.tool(tags={"text"})
     async def embed_text(texts: list[str], save_path: str | None = None) -> dict:
         """Compute sentence embeddings for one or more texts.
 

@@ -20,6 +20,26 @@ from .connection import Connection
 # Tools that must never be gated — without them there is no way back to a phone.
 ALWAYS_ON = {"sidecar_discover", "sidecar_connect", "sidecar_status", "sidecar_capabilities"}
 
+# Tools hidden by --include-tags / --exclude-tags. `apply` enables tools by
+# name, and FastMCP lets a later enable override the tag rules, so without
+# this every capability check brought the filtered-out tools back.
+CLI_HIDDEN: set[str] = set()
+
+
+def hidden_by_tags(
+    tools: dict[str, set[str]], include: set[str] | None, exclude: set[str] | None
+) -> set[str]:
+    """Names the CLI tag options hide. `connection` tools are never hidden."""
+    hidden: set[str] = set()
+    for name, tags in tools.items():
+        if "connection" in tags:
+            continue
+        if include is not None and not (tags & include):
+            hidden.add(name)
+        elif exclude and tags & exclude:
+            hidden.add(name)
+    return hidden
+
 
 def tool_routes() -> dict[str, str]:
     """Merged tool-name → "METHOD /path" map across every tool module."""
@@ -55,6 +75,7 @@ async def apply(mcp: FastMCP, phone: Connection) -> dict:
     }
     disable = {name for name, route in routes.items() if route in blocked} - enable
 
+    enable -= CLI_HIDDEN
     if enable:
         mcp.enable(names=enable - ALWAYS_ON)
     if disable:

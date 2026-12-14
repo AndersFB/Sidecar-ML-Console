@@ -7,6 +7,7 @@ alongside the `sidecar-ml-mcp` console script.
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from contextlib import asynccontextmanager
 from typing import Annotated, AsyncIterator
@@ -113,12 +114,13 @@ def main(
         {k: v for k, v in {"base_url": base_url, "token": token, "timeout": timeout}.items() if v}
     )
 
-    if include_tags:
-        keep = {tag.strip() for tag in include_tags.split(",") if tag.strip()}
-        mcp.enable(tags=keep | {"connection"}, only=True)
-    if exclude_tags:
-        drop = {tag.strip() for tag in exclude_tags.split(",") if tag.strip()}
-        mcp.disable(tags=drop - {"connection"})
+    if include_tags or exclude_tags:
+        keep = {t.strip() for t in (include_tags or "").split(",") if t.strip()} or None
+        drop = {t.strip() for t in (exclude_tags or "").split(",") if t.strip()}
+        tools = {tool.name: set(tool.tags) for tool in asyncio.run(mcp.list_tools())}
+        gating.CLI_HIDDEN = gating.hidden_by_tags(tools, keep, drop)
+        if gating.CLI_HIDDEN:
+            mcp.disable(names=gating.CLI_HIDDEN)
 
     if transport == "stdio":
         mcp.run(transport="stdio", show_banner=False)

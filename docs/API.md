@@ -112,7 +112,9 @@ Settings and dashboard show the no-token warning.
   number or one outside its range (the message lists what is allowed); the
   other endpoints answer `400` for a value that is not a number or not a
   boolean, and clamp an out-of-range number.
-- **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`);
+- **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`).
+  Base64 in a JSON body adds a third, so a file sent that way tops out near
+  37 MB; send larger files as raw bytes or multipart.
   images analyzed at full resolution are capped at 100 megapixels
   (`413 image_too_large`, checked before decoding), and at 50 megapixels on
   the routes that render a full-size result image (`/v1/face/transform`,
@@ -167,15 +169,15 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 405 | `method_not_allowed` | A known path with the wrong method. Sends `Allow` with the path's methods, e.g. `Allow: POST, OPTIONS`. Auth runs first, so without a valid token it is a 401 |
 | 408 | `request_timeout` | An upload over 1 MB (or a chunked one) stopped sending bytes for 15 s; send it again |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels (50 on routes that render a full-size result) |
-| 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds) |
+| 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds). A broadcast also answers `busy` while a screen in the app is using the camera or microphone; retrying won't help until it is closed |
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |
 | 503 | `capability_unavailable` | The capability can't run on this device — `message` says why |
 | 504 | `timeout` | The response didn't start within 120 s, including the upload; the phone stopped the work — try a smaller input |
 
 `type` mirrors OpenAI's error families (`invalid_request_error`,
-`authentication_error`, `rate_limit_error`, `service_unavailable_error`,
-`api_error`) so OpenAI SDK clients surface errors sensibly.
+`authentication_error`, `permission_error`, `rate_limit_error`,
+`service_unavailable_error`, `api_error`) so OpenAI SDK clients surface errors sensibly.
 
 `503 capability_unavailable` is the one to design for: not every phone has
 Apple Intelligence, downloaded translation pairs, or installed speech models.
