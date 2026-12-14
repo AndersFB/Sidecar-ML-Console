@@ -15,7 +15,7 @@ import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../compon
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
-import { usePersistentState } from '../utils/usePersistentState';
+import { usePersistentState, hasFieldsOf } from '../utils/usePersistentState';
 import { useStoredState } from '../utils/useStoredState';
 
 type Mode = 'transform' | 'live';
@@ -34,6 +34,7 @@ export function FaceFxPanel() {
   const [parameters, setParameters] = usePersistentState<FaceParameters>(
     'sidecar.facefx.parameters',
     DEFAULT_FACE_PARAMETERS,
+    hasFieldsOf(DEFAULT_FACE_PARAMETERS),
   );
   const [presets, setPresets] = useState<FacePreset[]>([]);
   const [styles, setStyles] = useState<string[]>([]);

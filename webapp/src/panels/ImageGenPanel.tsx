@@ -90,7 +90,8 @@ export function ImageGenPanel() {
               count,
               sentStyle,
             )
-          : api.imageGenerate(config, prompt, count, sentStyle),
+          // Trimmed like the stylize branch: the check above trims too.
+          : api.imageGenerate(config, prompt.trim(), count, sentStyle),
       (response) =>
         setImages(response.data.map((item) => base64ToBlob(item.b64_json, 'image/png'))),
       (err) => setError(err instanceof Error ? err.message : String(err)),

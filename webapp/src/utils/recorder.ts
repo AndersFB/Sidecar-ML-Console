@@ -31,6 +31,17 @@ export class MicRecorder {
 
   /** Rejects with an AbortError when the recorder was discarded mid-start. */
   async start(): Promise<void> {
+    try {
+      await this.begin();
+    } catch (error) {
+      // A failure after the permission prompt (AudioContext or the source
+      // node throwing) left the mic tracks live with nothing recording.
+      this.release();
+      throw error;
+    }
+  }
+
+  private async begin(): Promise<void> {
     if (this.context) return;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (this.discarded) {
@@ -79,6 +90,10 @@ export class MicRecorder {
    */
   discard(): void {
     this.discarded = true;
+    this.release();
+  }
+
+  private release(): void {
     this.cleanup?.();
     this.cleanup = null;
     this.stream?.getTracks().forEach((track) => track.stop());
@@ -91,13 +106,16 @@ export class MicRecorder {
   async stop(): Promise<Blob> {
     const context = this.context;
     if (!context) throw new Error('Not recording');
+    // Cleared now, not after the await: a second Stop click during
+    // `context.close()` passed `isRecording` and returned an empty WAV that
+    // replaced the clip.
+    this.context = null;
     this.cleanup?.();
     this.cleanup = null;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
     const sampleRate = context.sampleRate;
     await context.close();
-    this.context = null;
 
     const total = this.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
     const merged = new Float32Array(total);
@@ -144,6 +162,16 @@ export class MicStreamer {
   }
 
   async start(): Promise<void> {
+    try {
+      await this.begin();
+    } catch (error) {
+      // As in MicRecorder: don't leave the mic live after a failed setup.
+      this.stop();
+      throw error;
+    }
+  }
+
+  private async begin(): Promise<void> {
     if (this.context) return;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.context = new AudioContext();

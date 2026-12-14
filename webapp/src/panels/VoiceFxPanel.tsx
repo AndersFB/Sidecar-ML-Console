@@ -14,7 +14,7 @@ import { LiveVoiceView, VoiceBroadcastView } from '../components/LiveVoiceView';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
-import { usePersistentState } from '../utils/usePersistentState';
+import { usePersistentState, hasFieldsOf } from '../utils/usePersistentState';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
 import { useStoredState } from '../utils/useStoredState';
 
@@ -35,6 +35,7 @@ export function VoiceFxPanel() {
   const [parameters, setParameters] = usePersistentState<VoiceParameters>(
     'sidecar.voicefx.parameters',
     DEFAULT_VOICE_PARAMETERS,
+    hasFieldsOf(DEFAULT_VOICE_PARAMETERS),
   );
   const [presets, setPresets] = useState<VoicePreset[]>([]);
   const [distortionPresets, setDistortionPresets] = useState<string[]>([]);

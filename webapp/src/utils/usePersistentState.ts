@@ -36,6 +36,25 @@ export function isNumberIn(min: number, max: number) {
 }
 
 /**
+ * Guard for a stored object that must have every field of `template`, each of
+ * the same type (numbers finite). A saved effect object from an older version
+ * (no `throat`) or a hand-edited one (`"rate": "fast"`) passed the plain
+ * same-kind check, and the panel's `value.toFixed` threw on every render —
+ * the console stayed broken across reloads until "Reset saved data".
+ */
+export function hasFieldsOf<T extends object>(template: T) {
+  return (value: unknown): value is T => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+    const record = value as Record<string, unknown>;
+    return Object.entries(template).every(([key, expected]) => {
+      const actual = record[key];
+      if (typeof actual !== typeof expected) return false;
+      return typeof actual !== 'number' || Number.isFinite(actual);
+    });
+  };
+}
+
+/**
  * Drop-in useState that survives reloads: the initial value comes from
  * localStorage (JSON-encoded under `key`) and changes are written back,
  * batched. Falls back to `initial` on missing/corrupt entries, on a stored
