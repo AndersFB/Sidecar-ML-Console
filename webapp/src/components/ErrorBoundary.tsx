@@ -20,6 +20,12 @@ export async function resetSavedData(): Promise<void> {
   } catch {
     // storage unavailable — nothing to clear there
   }
+  try {
+    // The token lives here unless "Remember token" is on.
+    sessionStorage.removeItem('sidecar.token');
+  } catch {
+    // storage unavailable
+  }
   // indexedDB.open can hang (another tab blocking it, a wedged browser
   // profile); Reset must still reload, so the clear gets a deadline.
   await Promise.race([

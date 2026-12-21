@@ -123,7 +123,9 @@ cross the USB link, so enter the address by hand rather than relying on
   downloaded in the app first).
 - **Security**: the server is open on your LAN by default. Enable the bearer
   token in the app's Settings if you don't trust the network; the console and
-  all examples accept a token. Everything runs on-device; only Shazam catalog
+  all examples accept a token. The console keeps the token only until its
+  tab closes, unless you tick "Remember token" (then it stays in the
+  browser's localStorage). Everything runs on-device; only Shazam catalog
   matching and model downloads reach Apple.
 - **Tests**: the webapp has a Vitest suite (`cd webapp && npm test`) plus an
   end-to-end suite that drives a real browser against a real phone
