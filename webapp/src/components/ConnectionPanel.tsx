@@ -10,8 +10,20 @@ const STATUS_STYLE: Record<string, { dot: string; text: string; label: string }>
 };
 
 export function ConnectionPanel() {
-  const { baseUrl, token, status, health, error, errorKind, recentUrls, setBaseUrl, setToken, connect } =
-    useConnection();
+  const {
+    baseUrl,
+    token,
+    status,
+    health,
+    error,
+    errorKind,
+    recentUrls,
+    setBaseUrl,
+    setToken,
+    rememberToken,
+    setRememberToken,
+    connect,
+  } = useConnection();
   const [showToken, setShowToken] = useState(false);
   // The token is a secret: masked by default, revealed only on request.
   const [revealToken, setRevealToken] = useState(false);
@@ -86,6 +98,20 @@ export function ConnectionPanel() {
             show
           </button>
         </div>
+      )}
+      {showToken && (
+        <label className="flex items-center gap-2 text-xs text-ink-3">
+          <input
+            type="checkbox"
+            checked={rememberToken}
+            onChange={(event) => setRememberToken(event.target.checked)}
+            aria-describedby="remember-token-hint"
+          />
+          Remember token
+          <span id="remember-token-hint" className="text-ink-3/70">
+            (otherwise forgotten when this tab closes)
+          </span>
+        </label>
       )}
 
       <button type="submit" className="btn-gradient w-full px-3 py-1.5 text-xs">

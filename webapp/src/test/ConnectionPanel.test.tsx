@@ -18,6 +18,7 @@ function renderPanel() {
 describe('ConnectionPanel token field', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     localStorage.setItem('sidecar.baseUrl', BASE);
     localStorage.setItem('sidecar.token', 'secret-token');
   });
@@ -63,6 +64,7 @@ describe('ConnectionPanel token field', () => {
 describe('ConnectionPanel token handling', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     localStorage.setItem('sidecar.baseUrl', BASE);
   });
 
@@ -92,7 +94,8 @@ describe('ConnectionPanel token handling', () => {
     await userEvent.click(screen.getByRole('button', { name: 'token' }));
     await userEvent.click(screen.getByLabelText('Bearer token'));
     await userEvent.paste('abc123 ');
-    expect(localStorage.getItem('sidecar.token')).toBe('abc123');
+    // A new token is kept for this tab only (no "Remember token").
+    expect(sessionStorage.getItem('sidecar.token')).toBe('abc123');
 
     seen.length = 0;
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
@@ -103,6 +106,7 @@ describe('ConnectionPanel token handling', () => {
 describe('ConnectionPanel connect failures', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     localStorage.setItem('sidecar.baseUrl', BASE);
   });
 
@@ -184,3 +188,57 @@ describe('ConnectionProvider without storage', () => {
   });
 });
 
+
+describe('ConnectionPanel token storage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem('sidecar.baseUrl', BASE);
+  });
+
+  async function openTokenField() {
+    renderPanel();
+    await waitFor(() => expect(screen.getByText(/Online/)).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'token' }));
+    return screen.getByLabelText('Bearer token');
+  }
+
+  it('keeps a new token for this tab only by default', async () => {
+    const input = await openTokenField();
+    expect(screen.getByRole('checkbox', { name: /Remember token/ })).not.toBeChecked();
+    await userEvent.type(input, 'fresh');
+    expect(sessionStorage.getItem('sidecar.token')).toBe('fresh');
+    expect(localStorage.getItem('sidecar.token')).toBeNull();
+  });
+
+  it('Remember token moves it to localStorage and back', async () => {
+    const input = await openTokenField();
+    await userEvent.type(input, 'kept');
+    const remember = screen.getByRole('checkbox', { name: /Remember token/ });
+
+    await userEvent.click(remember);
+    expect(localStorage.getItem('sidecar.token')).toBe('kept');
+    expect(sessionStorage.getItem('sidecar.token')).toBeNull();
+    expect(localStorage.getItem('sidecar.rememberToken')).toBe('1');
+
+    await userEvent.click(remember);
+    expect(localStorage.getItem('sidecar.token')).toBeNull();
+    expect(sessionStorage.getItem('sidecar.token')).toBe('kept');
+    expect(localStorage.getItem('sidecar.rememberToken')).toBe('0');
+  });
+
+  it('a token saved before this option stays remembered', async () => {
+    localStorage.setItem('sidecar.token', 'old');
+    const input = await openTokenField();
+    expect(input).toHaveValue('old');
+    expect(screen.getByRole('checkbox', { name: /Remember token/ })).toBeChecked();
+  });
+
+  it('a session token is read back from sessionStorage', async () => {
+    localStorage.setItem('sidecar.rememberToken', '0');
+    sessionStorage.setItem('sidecar.token', 'tab-only');
+    localStorage.setItem('sidecar.token', 'stale');
+    const input = await openTokenField();
+    expect(input).toHaveValue('tab-only');
+  });
+});

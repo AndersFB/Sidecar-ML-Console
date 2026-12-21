@@ -42,6 +42,10 @@ interface ConnectionState {
   recentUrls: string[];
   setBaseUrl: (url: string) => void;
   setToken: (token: string) => void;
+  /** Whether the token is kept across browser restarts (localStorage) or
+   *  only for this tab's session (sessionStorage, the default). */
+  rememberToken: boolean;
+  setRememberToken: (remember: boolean) => void;
   connect: () => Promise<void>;
 }
 
@@ -49,23 +53,60 @@ const ConnectionContext = createContext<ConnectionState | null>(null);
 
 const STORAGE_URL = 'sidecar.baseUrl';
 const STORAGE_TOKEN = 'sidecar.token';
+/** "1" keeps the token in localStorage; "0" (or unset) keeps it per session. */
+export const STORAGE_REMEMBER_TOKEN = 'sidecar.rememberToken';
+
+type Store = 'local' | 'session';
+
+function storage(store: Store): Storage {
+  return store === 'local' ? localStorage : sessionStorage;
+}
 
 // Storage can be unavailable (blocked site data, some private modes) — the
 // connection must still work, just without remembering the address.
-function readStorage(key: string): string | null {
+function readStorage(key: string, store: Store = 'local'): string | null {
   try {
-    return localStorage.getItem(key);
+    return storage(store).getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeStorage(key: string, value: string): void {
+function writeStorage(key: string, value: string, store: Store = 'local'): void {
   try {
-    localStorage.setItem(key, value);
+    storage(store).setItem(key, value);
   } catch {
     // not persisted; the in-memory value still applies
   }
+}
+
+function removeStorage(key: string, store: Store): void {
+  try {
+    storage(store).removeItem(key);
+  } catch {
+    // nothing to remove
+  }
+}
+
+/**
+ * The token is a secret, so by default it lives only as long as the tab
+ * (sessionStorage). "Remember token" keeps it in localStorage instead. A token
+ * saved before this choice existed (in localStorage, no flag) counts as
+ * remembered, so an update doesn't sign anyone out.
+ */
+export function initialRememberToken(): boolean {
+  const flag = readStorage(STORAGE_REMEMBER_TOKEN);
+  if (flag === '1') return true;
+  if (flag === '0') return false;
+  return Boolean(readStorage(STORAGE_TOKEN));
+}
+
+/** Saves the token in the chosen store and clears it from the other one. */
+function saveToken(value: string, remember: boolean): void {
+  const [keep, drop]: [Store, Store] = remember ? ['local', 'session'] : ['session', 'local'];
+  removeStorage(STORAGE_TOKEN, drop);
+  if (value) writeStorage(STORAGE_TOKEN, value, keep);
+  else removeStorage(STORAGE_TOKEN, keep);
 }
 
 /** Pre-flight warnings for configurations that can never reach a phone. */
@@ -131,7 +172,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [baseUrl, setBaseUrlState] = useState(
     () => readStorage(STORAGE_URL) ?? 'http://127.0.0.1:8080',
   );
-  const [token, setTokenState] = useState(() => readStorage(STORAGE_TOKEN) ?? '');
+  const [rememberToken, setRememberTokenState] = useState(initialRememberToken);
+  const [token, setTokenState] = useState(
+    () => readStorage(STORAGE_TOKEN, rememberToken ? 'local' : 'session') ?? '',
+  );
+  const rememberRef = useRef(rememberToken);
   const [recentUrls, setRecentUrls] = usePersistentState<string[]>('sidecar.recentUrls', []);
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [connectedConfig, setConnectedConfig] = useState<ApiConfig | null>(null);
@@ -152,9 +197,19 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     writeStorage(STORAGE_URL, url);
   }, []);
 
+  // The latest token, for setRememberToken; set by setToken itself so a
+  // checkbox click right after typing never re-saves an older value.
+  const tokenRef = useRef(token);
   const setToken = useCallback((value: string) => {
+    tokenRef.current = value;
     setTokenState(value);
-    writeStorage(STORAGE_TOKEN, value.trim());
+    saveToken(value.trim(), rememberRef.current);
+  }, []);
+  const setRememberToken = useCallback((remember: boolean) => {
+    rememberRef.current = remember;
+    setRememberTokenState(remember);
+    writeStorage(STORAGE_REMEMBER_TOKEN, remember ? '1' : '0');
+    saveToken(tokenRef.current.trim(), remember);
   }, []);
 
   // Attempts can overlap (auto-connect to a dead address timing out long after
@@ -241,9 +296,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       recentUrls,
       setBaseUrl,
       setToken,
+      rememberToken,
+      setRememberToken,
       connect,
     }),
-    [baseUrl, token, status, health, capabilities, error, errorKind, config, connectedConfig, recentUrls, setBaseUrl, setToken, connect],
+    [baseUrl, token, status, health, capabilities, error, errorKind, config, connectedConfig, recentUrls, setBaseUrl, setToken, rememberToken, setRememberToken, connect],
   );
 
   return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>;
