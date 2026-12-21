@@ -72,3 +72,9 @@ def test_unknown_cli_tags_are_reported() -> None:
     tools = {"ocr": {"vision"}, "speak": {"speech"}, "sidecar_status": {"connection"}}
     assert gating.unknown_tags(tools, {"vison", "speech"}) == {"vison"}
     assert gating.unknown_tags(tools, set()) == set()
+
+
+def test_too_many_connections_reads_as_retryable() -> None:
+    message = Connection._explain(503, "too_many_connections", "The server has too many open connections.")
+    assert "retry" in message
+    assert "cannot run this" not in message

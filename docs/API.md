@@ -112,6 +112,14 @@ Settings and dashboard show the no-token warning.
   number or one outside its range (the message lists what is allowed); the
   other endpoints answer `400` for a value that is not a number or not a
   boolean, and clamp an out-of-range number.
+- **Connection limits:** checked before anything else, the token included.
+  A request line over 8 KB answers `414 uri_too_long`; a header line over
+  8 KB, more than 100 headers or a head over 64 KB answers
+  `431 headers_too_large`; the head must arrive within 10 seconds (also how
+  long an idle kept-alive connection stays open), or the connection is closed.
+  The phone keeps at most 64 connections open; one more gets
+  `503 too_many_connections` with `Retry-After`. These answers close the
+  connection (`Connection: close`).
 - **Limits:** request bodies are capped at 50 MB (`413 payload_too_large`).
   Base64 in a JSON body adds a third, so a file sent that way tops out near
   37 MB; send larger files as raw bytes. Images analyzed at full
@@ -161,7 +169,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 
 | Status | `code` | When |
 |---|---|---|
-| 400 | `bad_request` | Malformed input: body, query values, undecodable image/audio |
+| 400 | `bad_request` | Malformed input: body, query values, undecodable image/audio, or a request line or target the server cannot parse (that one closes the connection) |
 | 400 | `context_length_exceeded` · `content_filter` · `unsupported_language` | Chat-specific rejections |
 | 401 | `unauthorized` | Missing or wrong bearer token. Sends `WWW-Authenticate: Bearer realm="Sidecar ML"` |
 | 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
@@ -169,10 +177,13 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 405 | `method_not_allowed` | A known path with the wrong method. Sends `Allow` with the path's methods, e.g. `Allow: POST, OPTIONS`. Auth runs first, so without a valid token it is a 401 |
 | 408 | `request_timeout` | An upload over 1 MB (or a chunked one) stopped sending bytes for 15 s; send it again |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels (50 on routes that render a full-size result) |
+| 414 | `uri_too_long` | Request line over 8 KB. Closes the connection |
+| 431 | `headers_too_large` | A header line over 8 KB, more than 100 headers, or a head over 64 KB. Closes the connection |
 | 429 | `busy` | The model is busy with other requests (a request waits up to 10 s for its turn), the on-device model is rate-limiting, or a live broadcast slot is taken. Sends `Retry-After: 5` (seconds). A broadcast also answers `busy` while a screen in the app is using the camera or microphone; retrying won't help until it is closed |
 | 500 | `internal_error` | Unexpected failure |
 | 501 | `not_implemented` | e.g. no embedding model for a language |
 | 503 | `capability_unavailable` | The capability can't run on this device — `message` says why |
+| 503 | `too_many_connections` | The phone already has 64 connections open. Sends `Retry-After: 5`; closes the connection |
 | 504 | `timeout` | The response didn't start within 120 s, including the upload; the phone stopped the work — try a smaller input |
 
 `type` mirrors OpenAI's error families (`invalid_request_error`,
@@ -243,6 +254,12 @@ socket closes; a second broadcast client gets `429 busy` (with `Retry-After`). A
 sends nothing for **30 seconds** is assumed dead and closed; sending anything
 at all resets the clock. Streams are admitted separately from the ordinary
 endpoint limiters, so a minutes-long stream never stalls the one-shot routes.
+
+**Frame limits.** A message from the client (one frame, or all fragments of
+one message) may be at most 8 MB; a larger one closes the socket with code
+`1009` (Message Too Big) before its payload is read. Client frames must be
+masked, as RFC 6455 requires (every browser and WebSocket library does);
+an unmasked frame closes the socket with `1002` (Protocol Error).
 
 **Auth.** When a bearer token is set, these four routes *also* accept
 `?token=<token>`, because a browser can set an `Authorization` header on
