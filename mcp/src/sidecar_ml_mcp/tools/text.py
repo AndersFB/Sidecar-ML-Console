@@ -108,9 +108,11 @@ def register(mcp: FastMCP) -> None:
         list_translation_languages, which reports pair_status.
 
         Args:
-            target: Target language code, e.g. "de", "fr", "ja". Required (blank → 400).
-            text: A single string to translate.
-            texts: A batch of strings to translate (up to 100). Use instead of text.
+            target: Target language code, e.g. "de", "fr", "ja". Required; blank,
+                unknown or the same as source → 400.
+            text: A single string to translate, at most 10 000 characters.
+            texts: A batch of strings to translate (up to 100, each at most
+                10 000 characters and 100 000 in total). Use instead of text.
             source: Source language code. Omit to auto-detect per text; when all
                 texts clearly share one language, a pair that is not downloaded
                 fails at once. An empty or whitespace-only value counts as omitted.

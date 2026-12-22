@@ -161,7 +161,7 @@ Streaming works with schemas too, but the JSON arrives as **one** delta when it 
 
 | Status / `code` | Meaning |
 |---|---|
-| `400 context_length_exceeded` | Conversation exceeds the on-device model's ~4k-token window |
+| `400 context_length_exceeded` | Conversation exceeds the on-device model's context window (about 4k tokens on iOS 26; on iOS 27 `message` gives the size) |
 | `400 content_filter` | The model's safety guardrails declined the request, or the model refused to answer it |
 | `400 unsupported_language` | The model does not support the prompt's language |
 | `400 bad_request` | Malformed messages, an option the model can't honour, or unsupported `json_schema` constructs |

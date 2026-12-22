@@ -96,7 +96,7 @@ export const API_REFERENCE: EndpointGroup[] = [
           { name: 'model', note: 'accepted and ignored' },
         ],
         response:
-          '{ "choices": [{ "message": { "role": "assistant", "content": "…" }, "finish_reason": "stop" }],\n  "usage": { "total_tokens": 42, "estimated": true } }\n// finish_reason "length" when the answer used the whole max_tokens budget (iOS 26.4+; else "stop")\n// errors: 400 context_length_exceeded (~4k-token window), 400 content_filter, 400 unsupported_language, 429 busy\n// streaming: an error before the first token is a real HTTP status, after it an in-band error frame',
+          '{ "choices": [{ "message": { "role": "assistant", "content": "…" }, "finish_reason": "stop" }],\n  "usage": { "total_tokens": 42, "estimated": true } }\n// finish_reason "length" when the answer used the whole max_tokens budget (iOS 26.4+; else "stop")\n// errors: 400 context_length_exceeded (the message gives the window size), 400 content_filter, 400 unsupported_language, 429 busy\n// streaming: an error before the first token is a real HTTP status, after it an in-band error frame',
         curl:
           "curl {{BASE}}/v1/chat/completions -H 'Content-Type: application/json' -d '{\n  \"messages\": [{\"role\": \"user\", \"content\": \"Two-line poem about lighthouses.\"}]\n}'",
         python:
