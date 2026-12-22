@@ -108,6 +108,7 @@ curl http://PHONE:8080/v1/shazam/match -H 'Content-Type: audio/wav' --data-binar
 catalog does not know is omitted. No match is a normal response —
 `{ "matched": false }` — while network failure answers
 `503 capability_unavailable`. A clip ShazamKit cannot fingerprint (shorter
-than 3 s, silent, or not music) answers `400 bad_request`.
+than 3 s, silent, or not music) answers `400 bad_request`, and so does a file
+that is truncated or corrupt.
 
 **Python:** `phone.shazam("clip.wav")`

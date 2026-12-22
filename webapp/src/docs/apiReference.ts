@@ -78,7 +78,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         summary:
           'OpenAI chat-completions shape against the on-device foundation model. Streaming uses SSE with chat.completion.chunk frames and a final data: [DONE]. Usage tokens are estimated.',
         params: [
-          { name: 'messages', note: 'system / developer (same as system) / user / assistant; string or text-parts content; the last must be user' },
+          { name: 'messages', note: 'system / developer (same as system) / user / assistant; string or text-parts content; the last must be user and not blank (a system message last → 400)' },
           { name: 'temperature', note: 'sampling temperature, 0–2 (outside → 400)' },
           { name: 'max_tokens', note: 'at least 1 (0 or less → 400); also accepts max_completion_tokens, which wins' },
           { name: 'stream', note: 'true → Server-Sent Events' },
@@ -89,8 +89,10 @@ export const API_REFERENCE: EndpointGroup[] = [
           },
           {
             name: 'response_format',
-            note: '{"type": "json_object"} or {"type": "json_schema", "json_schema": {name, schema}} → guided generation. Schema subset: object, string, number, integer, boolean, string enum / const, array; $ref (pydantic nested models), anyOf / oneOf / allOf (e.g. Optional[X]), not, a non-string const and a list of types such as ["string", "null"] → 400. Streamed, guided JSON arrives as one delta when complete',
+            note: '{"type": "text"} (default), {"type": "json_object"} or {"type": "json_schema", "json_schema": {name, schema}} → guided generation. Schema subset: object, string, number, integer, boolean, string enum / const, array; $ref (pydantic nested models), anyOf / oneOf / allOf (e.g. Optional[X]), not, a non-string const and a list of types such as ["string", "null"] → 400. Any other type → 400. Streamed, guided JSON arrives as one delta when complete',
           },
+          { name: 'top_p / seed / presence_penalty / frequency_penalty / user', note: 'accepted and ignored' },
+          { name: 'logprobs', note: 'true → 400 (not supported)' },
           { name: 'model', note: 'accepted and ignored' },
         ],
         response:
@@ -349,7 +351,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/speech/speak',
         summary: 'Text-to-speech — returns a WAV envelope.',
         params: [
-          { name: 'text', note: 'required, up to 5000 characters; empty or whitespace-only → 400' },
+          { name: 'text', note: 'required, up to 5000 characters; empty, whitespace-only or nothing to speak (…, ---) → 400' },
           { name: 'voice', note: 'voice identifier (see /v1/speech/voices) or a BCP-47 language code' },
           { name: 'rate', note: '0–1, default ≈0.5' },
           { name: 'pitch', note: '0.5–2, default 1' },
@@ -412,7 +414,7 @@ export const API_REFERENCE: EndpointGroup[] = [
         params: [
           { name: 'preset', note: 'query or JSON — applied first; "parameters" replaces it, query fields override both' },
           { name: 'pitch_cents', note: '−2400…2400 (±1200 is an octave); every number is clamped, a non-number query value → 400' },
-          { name: 'rate', note: '0.5…2 — also changes the output duration; a non-number query value → 400' },
+          { name: 'rate', note: '0.5…2 — also changes the output duration (at most 300 s, else 400); a non-number query value → 400' },
           { name: 'brightness / throat', note: '−1…1 spectral tilt and mid-band emphasis; a non-number query value → 400' },
           { name: 'distortion / reverb', note: '0…1 wet/dry (query or JSON "parameters"); a non-number query value → 400' },
           { name: 'distortion_preset / reverb_preset', note: 'JSON "parameters" only — names from /v1/voice/presets' },
@@ -500,9 +502,9 @@ export const API_REFERENCE: EndpointGroup[] = [
         path: '/v1/translation/translate',
         summary: 'Translate one text or a batch.',
         params: [
-          { name: 'text | texts', note: 'single string or array' },
+          { name: 'text | texts', note: 'single string or array of up to 100; at most 10 000 characters each, 100 000 in total' },
           { name: 'source', note: 'optional — auto-detected per text when omitted or empty; if all texts share one language, a pair not downloaded is 503 at once' },
-          { name: 'target', note: 'required; empty or whitespace-only → 400' },
+          { name: 'target', note: 'required; empty, unknown or the same as source → 400' },
         ],
         response: '{ "translations": [{ "text": "Guten Morgen" }] }',
         curl:

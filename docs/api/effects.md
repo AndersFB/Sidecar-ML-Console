@@ -89,6 +89,9 @@ JSON body.
 | `preset` | Preset id; unknown → `400` listing the valid ids |
 | `pitch_cents`, `rate`, `brightness`, `throat`, `distortion`, `reverb`, `gain_db` | Per-field overrides; clamped like the body, but not a number → `400` |
 
+The clip may be up to 300 seconds long, and so may the result: a `rate` below 1
+stretches it, so 200 s at rate 0.5 (400 s out) → `400`.
+
 ```bash
 curl 'http://PHONE:8080/v1/voice/transform?preset=giant' \
      -H 'Content-Type: audio/wav' -H 'Accept: audio/wav' \

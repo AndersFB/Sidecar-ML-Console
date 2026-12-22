@@ -37,10 +37,10 @@ Translates one text or a batch in a single request.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `text` | string | One text — or use `texts` |
-| `texts` | array of strings | Batch of up to 100 |
+| `text` | string | One text, at most 10 000 characters — or use `texts` |
+| `texts` | array of strings | Batch of up to 100, each at most 10 000 characters and 100 000 in total |
 | `source` | string | Source language. Omit (or send empty / whitespace-only) to auto-detect (see below) |
-| `target` | string, **required** | Target language (empty or whitespace-only → `400`) |
+| `target` | string, **required** | Target language (empty, whitespace-only, unknown, or the same as `source` → `400`). Variants count as different: `zh-Hans` → `zh-Hant` is a translation |
 
 ```bash
 curl http://PHONE:8080/v1/translation/translate -H 'Content-Type: application/json' -d '{
@@ -59,8 +59,8 @@ curl http://PHONE:8080/v1/translation/translate -H 'Content-Type: application/js
 
 `translations` preserves input order. Blank texts (empty or whitespace only)
 come back unchanged and are never sent to the translator; with only blank texts
-and no `source`, the phone skips detection and the language-pair check (a
-sent `source` is still checked). Each item carries the translated
+and no `source`, the phone skips detection and checks only that the target
+language exists (a sent `source` is still checked as a pair). Each item carries the translated
 `text`. (A `detected_source` field is defined in the schema for reporting
 auto-detected source languages, but current builds do not populate it.)
 
@@ -68,7 +68,7 @@ Errors:
 
 | Status / `code` | Meaning |
 |---|---|
-| `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, an empty `target`, or an unsupported `source`→`target` pair (given or detected) |
+| `400 bad_request` | Neither `text` nor `texts`, more than 100 texts, a text over 10 000 characters (or 100 000 in total), an empty or unknown `target`, a `target` equal to `source`, or an unsupported `source`→`target` pair (given or detected) |
 | `503 capability_unavailable` | Pair supported but not downloaded — download it in the app (Settings → Translation) |
 | `503 capability_unavailable` | Translation not supported on this device |
 | `503 capability_unavailable` | "Translation timed out" — no answer within 110 s |
@@ -86,9 +86,13 @@ that pair:
 
 If any text's language can't be detected with confidence (very short text,
 numbers), the texts are in different languages, or they are already in the
-target language, the pair is not checked up front: the phone works it out
+target language, only the target is checked up front (`400` when it is unknown), not the pair: the phone works it out
 while translating, and a pair that is not downloaded then ends in `503`
 "Translation timed out" after up to 110 s. Pass `source` for a fast, specific
 error in every case.
+
+The length limits also apply to the encoded size, at 4 UTF-16 units per
+character (40 000 per text, 400 000 in total), which only matters for text built
+from many combining marks or emoji sequences.
 
 **Python:** `phone.translate("Good morning", target="de")` → `"Guten Morgen"`

@@ -15,7 +15,7 @@ the phone — it is returned to you as 16-bit PCM WAV.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `text` | string, **required** | Plain text, up to 5000 characters (SSML is not supported: tags are read aloud); empty or whitespace-only → `400` |
+| `text` | string, **required** | Plain text, up to 5000 characters (SSML is not supported: tags are read aloud); empty, whitespace-only or with nothing to speak (`…`, `---`) → `400`. Also at most 20 000 UTF-16 units, which only matters for text built from many combining marks |
 | `voice` | string | A voice `identifier` from [`GET /v1/speech/voices`](#get-v1speechvoices), or a BCP-47 language code (best voice for that language). Default: the system `en-US` voice. Unknown values → `400` |
 | `rate` | number | Speaking rate 0–1 (clamped), default ≈ 0.5 |
 | `pitch` | number | Pitch multiplier 0.5–2 (clamped), default 1 |
