@@ -144,6 +144,11 @@ class Connection:
                 "The phone is busy with another request — retry in about 5 s "
                 f"(Retry-After). Phone said: {message}"
             )
+        if code == "too_many_connections":
+            return (
+                "The phone has too many open connections (other clients) — retry "
+                f"in about 5 s (Retry-After). Phone said: {message}"
+            )
         if code == "payload_too_large":
             return f"Input too large for the phone's 50 MB cap: {message}"
         if code == "image_too_large":
