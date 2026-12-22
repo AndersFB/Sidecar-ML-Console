@@ -64,7 +64,7 @@ The per-endpoint reference is split by area under [`docs/api/`](api/):
 ### Authentication
 
 Auth is off by default. When a bearer token is set in the app, every request
-except `GET /` and `GET /health` requires the header below. The four streaming
+except `GET` (or `HEAD`) of `/` and `/health` requires the header below. The four streaming
 routes also take the token as `?token=` instead, because a browser, `<img>` or
 media player can't set a header there (see Streaming):
 
@@ -131,7 +131,9 @@ Settings and dashboard show the no-token warning.
   response hasn't started within 120 s, including the upload, gets
   `504 timeout`. `POST /v1/nlp/embed` takes at most 256 texts and 100 000
   characters in total per request, and `/v1/nlp/embed` and
-  `/v1/nlp/similarity` at most 10 000 characters per text
+  `/v1/nlp/similarity` at most 10 000 characters per text;
+  `POST /v1/translation/translate` takes at most 100 texts, 10 000 characters
+  per text and 100 000 in total
   (`400 bad_request` above any of these). `n` on the image routes must be 1–4
   (`400` otherwise). Streams (chat SSE, the broadcasts,
   WebSockets) start at once and are not cut off.
@@ -174,7 +176,7 @@ Every error is the same JSON envelope with a meaningful HTTP status:
 | 401 | `unauthorized` | Missing or wrong bearer token. Sends `WWW-Authenticate: Bearer realm="Sidecar ML"` |
 | 403 | `forbidden` | Switched off on the phone — the camera/microphone broadcasts until Settings → Allow broadcasts is on |
 | 404 | `not_found` | Unknown path |
-| 405 | `method_not_allowed` | A known path with the wrong method. Sends `Allow` with the path's methods, e.g. `Allow: POST, OPTIONS`. Auth runs first, so without a valid token it is a 401 |
+| 405 | `method_not_allowed` | A known path with the wrong method. Sends `Allow` with the path's methods, e.g. `Allow: POST, OPTIONS`. Auth runs first, so without a valid token it is a 401. `HEAD` works on every `GET` endpoint (same status and headers, no body) except the four live streams, which answer it with this 405 |
 | 408 | `request_timeout` | An upload over 1 MB (or a chunked one) stopped sending bytes for 15 s; send it again |
 | 413 | `payload_too_large` · `image_too_large` | Body exceeds 50 MB · image over 100 megapixels (50 on routes that render a full-size result) |
 | 414 | `uri_too_long` | Request line over 8 KB. Closes the connection |
@@ -273,7 +275,8 @@ kept out of the phone's request log.
 Fully open: `Access-Control-Allow-Origin: *`, including Chrome's Private
 Network Access preflight (`Access-Control-Allow-Private-Network: true`).
 A preflight's `Access-Control-Allow-Methods` lists the methods the requested
-path takes plus `OPTIONS` (`POST, OPTIONS` for `/v1/vision/ocr`, the same
+path takes plus `OPTIONS` (`POST, OPTIONS` for `/v1/vision/ocr`,
+`GET, HEAD, OPTIONS` for `/v1/capabilities`, the same
 list a 405 sends as `Allow`); a path the phone does not serve gets
 `GET, POST, OPTIONS`. Preflights need no token.
 Browser apps served from `http://localhost` (a secure context) can call the

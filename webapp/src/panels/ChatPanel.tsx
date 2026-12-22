@@ -22,7 +22,7 @@ const MAX_MESSAGES = 200;
 const TRIM_NOTE = "Earlier messages were left out to fit the model's memory.";
 const LENGTH_NOTE = 'Answer cut off at max_tokens.';
 const DOES_NOT_FIT =
-  "This message doesn't fit in the on-device model's memory (~4k tokens), even without the earlier conversation. Clear the conversation or send a shorter message.";
+  "This message doesn't fit in the on-device model's memory, even without the earlier conversation. Clear the conversation or send a shorter message.";
 
 /** The roles the transcript sends back; a saved 'tool' turn would fail every send. */
 const CHAT_ROLES: readonly string[] = ['user', 'assistant', 'system'];

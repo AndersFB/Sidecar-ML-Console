@@ -97,7 +97,7 @@ together have more than 100 000 characters (`The texts have 110000 characters
 in total; the limit is 100000 per request.`). All limits are checked before
 any work. A text is also
 rejected above 40 000 UTF-16 units, which only matters for text built from
-long combining or emoji sequences. Split a larger batch into several requests.
+long combining or emoji sequences (400 000 for all texts together). Split a larger batch into several requests.
 
 **Python:** `phone.embed_text("hello world", "hi earth")`
 

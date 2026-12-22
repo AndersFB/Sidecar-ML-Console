@@ -158,7 +158,7 @@ def register(mcp: FastMCP) -> None:
             prompt: A single user prompt. Use this or messages, not both.
             messages: Full chat history as [{"role": "user", "content": "..."}].
                 Roles: system (or developer), user, assistant; the final
-                message must be a user message.
+                message must be a user message and not blank.
             system: Optional system prompt, prepended when using prompt.
             temperature: Sampling temperature, 0–2 (outside → 400).
             max_tokens: Maximum tokens to generate, at least 1 (0 or less → 400).

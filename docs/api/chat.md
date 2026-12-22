@@ -44,13 +44,15 @@ output.
 
 | Body field | Type | Notes |
 |---|---|---|
-| `messages` | array, **required** | `{role, content}` items; roles `system` / `developer` (treated like `system`) / `user` / `assistant`, and the final message must be `user` (else `400`); `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only); a message without `content` (or `content: null`, as the OpenAI SDK sends on an assistant message with tool calls) → `400` |
+| `messages` | array, **required** | `{role, content}` items; roles `system` / `developer` (treated like `system`) / `user` / `assistant`, and the last message must be `user` and not blank (else `400`, also for a system message placed last); `content` is a string or OpenAI text-parts (`[{"type": "text", "text": "…"}]` — text parts only); a message without `content` (or `content: null`, as the OpenAI SDK sends on an assistant message with tool calls) → `400` |
 | `temperature` | number | Sampling temperature, 0–2 (outside → `400`) |
-| `max_tokens` | int | Response token cap, at least 1 (`max_completion_tokens` is also accepted and wins; 0 or less → `400`) |
+| `max_tokens` | int | Response token cap, at least 1 (`max_completion_tokens` is also accepted and wins, and `max_tokens` is then ignored; 0 or less → `400`) |
 | `stream` | bool | `true` → Server-Sent Events (below) |
 | `stream_options` | object | `{"include_usage": true}` adds a last chunk with `usage` (below) |
-| `response_format` | object | `{"type": "json_object"}` or `{"type": "json_schema", …}` (below) |
+| `response_format` | object | `{"type": "json_object"}` or `{"type": "json_schema", …}` (below); `{"type": "text"}` is the default; any other type → `400` |
 | `model` | string | Accepted and ignored — there is only one model |
+| `top_p`, `seed`, `presence_penalty`, `frequency_penalty`, `user` | — | Accepted and ignored: the on-device model has no such setting |
+| `logprobs` | bool | `true` → `400`, not supported; `false` is fine |
 | `tools`, `functions`, `stop`, `n` other than 1, `tool_choice` `"required"` or naming a function | — | Not supported by the on-device model: `400` rather than silently ignored. Empty values (`tools: []`, `stop: null`, `n: 1`) and `tool_choice` `"none"` / `"auto"` are fine |
 
 ```bash
@@ -159,12 +161,12 @@ Streaming works with schemas too, but the JSON arrives as **one** delta when it 
 
 | Status / `code` | Meaning |
 |---|---|
-| `400 context_length_exceeded` | Conversation exceeds the on-device model's ~4k-token window |
-| `400 content_filter` | The model's safety guardrails declined the request |
+| `400 context_length_exceeded` | Conversation exceeds the on-device model's context window (about 4k tokens on iOS 26; on iOS 27 `message` gives the size) |
+| `400 content_filter` | The model's safety guardrails declined the request, or the model refused to answer it |
 | `400 unsupported_language` | The model does not support the prompt's language |
-| `400 bad_request` | Malformed messages, or unsupported `json_schema` constructs |
+| `400 bad_request` | Malformed messages, an option the model can't honour, or unsupported `json_schema` constructs |
 | `429 busy` | The model is busy or rate-limiting — retry after the `Retry-After` seconds (5) |
-| `503 capability_unavailable` | No usable Apple Intelligence on this device (`message` says why) |
+| `503 capability_unavailable` | No usable Apple Intelligence on this device or its files are not ready yet (`message` says why) |
 
 **Python:** `phone.chat("Prompt", system=None, max_tokens=None)` — a `str`
 carrying `.finish_reason` and `.usage` ·
