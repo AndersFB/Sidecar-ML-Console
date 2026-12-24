@@ -69,6 +69,10 @@ suite at the existing binary instead:
 export SIDECAR_E2E_CHROMIUM=/opt/pw-browsers/chromium
 ```
 
+It must be a Chromium build, not regular Google Chrome. Chrome (seen with 157)
+ignores the fake-camera flags, so the live-camera specs open the computer's
+**real camera** and then time out on "Starting camera…".
+
 ---
 
 ## 3. Preflight — do this before anything else
