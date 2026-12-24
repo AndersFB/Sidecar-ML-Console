@@ -35,6 +35,7 @@ test.describe('OCR', () => {
 
     await setImage(page, generated('ocr-text.png'));
     await panel.getByRole('button', { name: 'Clear', exact: true }).click();
+    await panel.getByRole('button', { name: 'Yes, clear' }).click();
     await expect(panel.getByAltText('Selected input')).toHaveCount(0);
     await expect(panel.getByTestId('ocr-text')).toHaveCount(0);
   });

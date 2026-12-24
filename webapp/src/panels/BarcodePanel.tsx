@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { BarcodesResponse } from '../api/types';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, CopyButton, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { drawImageWithBoxes, drawPreviewUnavailable } from '../utils/overlay';
@@ -71,9 +72,7 @@ export function BarcodePanel() {
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!image || busy}>Scan codes</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!image && !result && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!image && !result && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

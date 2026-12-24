@@ -11,6 +11,7 @@ import { BeforeAfter } from '../components/BeforeAfter';
 import { ControlGroup, ModeTabs, ParameterSlider, PresetChips } from '../components/EffectControls';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { FaceBroadcastView, LiveFaceView } from '../components/LiveFaceView';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -181,9 +182,7 @@ export function FaceFxPanel() {
             <Button onClick={() => void runTransform()} disabled={!image || busy}>
               Transform
             </Button>
-            <Button variant="ghost" onClick={clear} disabled={busy || (!image && !result)}>
-              Clear
-            </Button>
+            <ClearButton onClear={clear} disabled={busy || (!image && !result)} />
             {busy && <Spinner label="Transforming on-device…" />}
           </div>
           {result && resultUrl && image && (

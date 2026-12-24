@@ -57,6 +57,8 @@ describe('OcrPanel', () => {
     expect(screen.getByAltText('Selected input')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByTestId('ocr-text')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, clear' }));
     expect(screen.queryByTestId('ocr-text')).not.toBeInTheDocument();
     expect(screen.queryByAltText('Selected input')).not.toBeInTheDocument();
     expect(screen.getByText(/Drop an image or click to browse/)).toBeInTheDocument();

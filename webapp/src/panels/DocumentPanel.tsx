@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, envelopeToBlob } from '../api/client';
 import type { DocumentResponse } from '../api/types';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useStoredMediaUrl } from '../utils/useStoredMedia';
@@ -68,9 +69,7 @@ export function DocumentPanel() {
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!image || busy}>Scan document</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!image && !result && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!image && !result && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

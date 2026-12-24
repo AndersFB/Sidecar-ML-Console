@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { idbClear } from '../utils/idb';
 import { log } from '../utils/log';
+import { ConfirmButton } from './ConfirmButton';
 
 /** How long Reset waits for IndexedDB before reloading anyway. */
 export const IDB_CLEAR_TIMEOUT_MS = 2000;
@@ -66,7 +67,7 @@ export class ErrorBoundary extends Component<
           damaged: resetting clears them (the phone is not affected).
         </p>
         <p className="font-mono text-xs text-ink-3">{error.message}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             className="btn-gradient px-4 py-2 text-sm"
@@ -74,13 +75,14 @@ export class ErrorBoundary extends Component<
           >
             Reload
           </button>
-          <button
-            type="button"
-            className="rounded-lg border border-coral/40 bg-coral/10 px-4 py-2 text-sm text-coral"
-            onClick={() => void this.reset()}
+          <ConfirmButton
+            variant="danger"
+            question="Delete all saved settings and results?"
+            confirmLabel="Yes, reset"
+            onConfirm={() => void this.reset()}
           >
             Reset saved data
-          </button>
+          </ConfirmButton>
         </div>
       </div>
     );

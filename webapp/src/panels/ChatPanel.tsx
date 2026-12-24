@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { streamChat } from '../api/sse';
 import type { ChatMessage } from '../api/types';
+import { ConfirmButton } from '../components/ConfirmButton';
 import { Button, ErrorBanner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import {
@@ -289,9 +290,15 @@ export function ChatPanel() {
           />
           Stream tokens (SSE)
         </label>
-        <button type="button" className="hover:text-coral" onClick={clearConversation}>
+        <ConfirmButton
+          variant="link"
+          question="Delete the whole conversation?"
+          confirmLabel="Yes, delete"
+          onConfirm={clearConversation}
+          needed={messages.length > 0}
+        >
           Clear conversation
-        </button>
+        </ConfirmButton>
       </div>
     </div>
   );

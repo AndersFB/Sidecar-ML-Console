@@ -158,6 +158,9 @@ sidecar-ml-mcp --transport http --port 8765
 
 ## Conventions
 
+- **Every destructive action asks first** (owner, 2026-12-24): use `ClearButton` /
+  `ConfirmButton` (`webapp/src/components/ConfirmButton.tsx`), never `window.confirm`,
+  which freezes a streaming reply.
 - **Branding is settled: "Sidecar ML" is final** — don't rebrand.
 - Wire identifiers are frozen regardless of display naming: endpoint paths and
   the `sidecar.*` localStorage keys.

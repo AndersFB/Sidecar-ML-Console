@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MicRecorder } from '../utils/recorder';
 import { useCloseWhenUnavailable } from '../utils/useCloseWhenHidden';
+import { ConfirmButton } from './ConfirmButton';
 import { Button } from './Primitives';
 
 /** Recording grows ~11.5 MB of buffered audio per minute and keeps doing so
@@ -18,7 +19,14 @@ export function micErrorMessage(error: unknown, secureContext: boolean): string 
 }
 
 /** File upload + microphone recording (encoded to WAV client-side). */
-export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) => void }) {
+export function AudioInput({ audio, onAudio }: {
+  /** What the panel holds now, also when it was restored after a reload. */
+  audio: Blob | null;
+  onAudio: (audio: Blob, name: string) => void;
+}) {
+  // A chosen file is a File (IndexedDB keeps the type); a plain Blob was
+  // recorded here, so the panel has the only copy.
+  const hasRecording = audio !== null && !(audio instanceof File);
   const inputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MicRecorder | null>(null);
   const autoStopRef = useRef<number | null>(null);
@@ -118,13 +126,16 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
         <Button variant="ghost" onClick={() => inputRef.current?.click()}>
           Choose audio file
         </Button>
-        <Button
+        <ConfirmButton
           variant={recording ? 'danger' : 'ghost'}
           disabled={starting}
-          onClick={() => void toggleRecording()}
+          needed={hasRecording && !recording}
+          question="Replace the recording you have?"
+          confirmLabel="Yes, replace"
+          onConfirm={() => void toggleRecording()}
         >
           {recording ? '■ Stop recording' : '● Record microphone'}
-        </Button>
+        </ConfirmButton>
         {fileName && <span className="text-xs text-ink-3">{fileName}</span>}
       </div>
       <p className="text-xs text-ink-3">

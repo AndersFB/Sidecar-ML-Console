@@ -11,6 +11,7 @@ import {
 import { AudioInput } from '../components/AudioInput';
 import { ControlGroup, ModeTabs, ParameterSlider, PresetChips } from '../components/EffectControls';
 import { LiveVoiceView, VoiceBroadcastView } from '../components/LiveVoiceView';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -249,6 +250,7 @@ export function VoiceFxPanel() {
         <>
           <AudioInput
             key={inputKey}
+            audio={audio}
             onAudio={(blob) => {
               invalidate();
               setAudio(blob);
@@ -259,9 +261,7 @@ export function VoiceFxPanel() {
             <Button onClick={() => void runTransform()} disabled={!audio || busy}>
               Transform
             </Button>
-            <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !resultUrl && !respeak && !error)}>
-              Clear
-            </Button>
+            <ClearButton onClear={clear} disabled={busy || (!audio && !resultUrl && !respeak && !error)} />
             {busy && <Spinner label="Transforming on-device…" />}
           </div>
           {resultUrl && (
@@ -291,7 +291,7 @@ export function VoiceFxPanel() {
             Transcribes the clip and speaks it back through a system voice — a
             genuinely different speaker, at the cost of the original prosody.
           </p>
-          <AudioInput key={`r${inputKey}`} onAudio={(blob) => { invalidate(); setAudio(blob); setRespeak(null); }} />
+          <AudioInput key={`r${inputKey}`} audio={audio} onAudio={(blob) => { invalidate(); setAudio(blob); setRespeak(null); }} />
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Voice">
               <select

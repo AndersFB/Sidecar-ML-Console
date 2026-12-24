@@ -24,12 +24,14 @@ export function Button({
   disabled,
   variant = 'primary',
   type = 'button',
+  autoFocus,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   variant?: 'primary' | 'ghost' | 'danger';
   type?: 'button' | 'submit';
+  autoFocus?: boolean;
 }) {
   const styles = {
     primary: 'btn-gradient px-4 py-2 text-sm disabled:opacity-40',
@@ -39,7 +41,13 @@ export function Button({
       'rounded-lg border border-coral/40 bg-coral/10 px-4 py-2 text-sm text-coral disabled:opacity-40',
   } as const;
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className={styles[variant]}>
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      autoFocus={autoFocus}
+      className={styles[variant]}
+    >
       {children}
     </button>
   );

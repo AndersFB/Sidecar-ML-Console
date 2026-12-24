@@ -52,7 +52,7 @@ describe('AudioInput while the permission prompt is up', () => {
   });
 
   it('ignores a second click instead of starting a second recorder', async () => {
-    render(<AudioInput onAudio={() => {}} />);
+    render(<AudioInput audio={null} onAudio={() => {}} />);
     fireEvent.click(recordButton());
     fireEvent.click(recordButton());
     expect(getUserMedia).toHaveBeenCalledTimes(1);
@@ -63,7 +63,7 @@ describe('AudioInput while the permission prompt is up', () => {
   });
 
   it('releases the mic once the prompt is answered after an unmount', async () => {
-    const { unmount } = render(<AudioInput onAudio={() => {}} />);
+    const { unmount } = render(<AudioInput audio={null} onAudio={() => {}} />);
     fireEvent.click(recordButton());
     unmount();
     await act(async () => grant());
@@ -74,7 +74,7 @@ describe('AudioInput while the permission prompt is up', () => {
   it('releases the mic when the panel greys out during the prompt', async () => {
     const tree = (unavailable: boolean) => (
       <CapabilityGate unavailable={unavailable}>
-        <AudioInput onAudio={() => {}} />
+        <AudioInput audio={null} onAudio={() => {}} />
       </CapabilityGate>
     );
     const { rerender } = render(tree(false));

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { ClassifyResponse } from '../api/types';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -47,9 +48,7 @@ export function ClassifyPanel() {
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!image || busy}>Classify</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!image && !result && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!image && !result && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

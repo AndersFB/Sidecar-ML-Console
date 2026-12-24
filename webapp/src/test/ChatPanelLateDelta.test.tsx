@@ -50,6 +50,7 @@ describe('ChatPanel late delta after Clear', () => {
     await waitFor(() => expect(calls.length).toBe(2));
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     act(() => {
       calls[1].onDelta('late');
       calls[1].finish();

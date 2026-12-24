@@ -48,7 +48,7 @@ describe('a greyed-out panel ends what its disabled Stop button would end', () =
     const onAudio = vi.fn();
     const tree = (unavailable: boolean) => (
       <CapabilityGate unavailable={unavailable}>
-        <AudioInput onAudio={onAudio} />
+        <AudioInput audio={null} onAudio={onAudio} />
       </CapabilityGate>
     );
     const { rerender } = render(tree(false));
