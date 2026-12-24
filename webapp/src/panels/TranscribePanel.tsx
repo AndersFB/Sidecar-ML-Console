@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { TranscribeResponse } from '../api/types';
 import { AudioInput } from '../components/AudioInput';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, CopyButton, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -66,9 +67,7 @@ export function TranscribePanel() {
           aria-label="Locale"
         />
         <Button onClick={() => void run()} disabled={!audio || busy}>Transcribe</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !result && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!audio && !result && !error)} />
         {busy && <Spinner label="Transcribing on-device…" />}
       </div>
       {installed.length > 0 && (

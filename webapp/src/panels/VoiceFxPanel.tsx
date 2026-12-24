@@ -11,6 +11,7 @@ import {
 import { AudioInput } from '../components/AudioInput';
 import { ControlGroup, ModeTabs, ParameterSlider, PresetChips } from '../components/EffectControls';
 import { LiveVoiceView, VoiceBroadcastView } from '../components/LiveVoiceView';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Field, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -259,9 +260,7 @@ export function VoiceFxPanel() {
             <Button onClick={() => void runTransform()} disabled={!audio || busy}>
               Transform
             </Button>
-            <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !resultUrl && !respeak && !error)}>
-              Clear
-            </Button>
+            <ClearButton onClear={clear} disabled={busy || (!audio && !resultUrl && !respeak && !error)} />
             {busy && <Spinner label="Transforming on-device…" />}
           </div>
           {resultUrl && (

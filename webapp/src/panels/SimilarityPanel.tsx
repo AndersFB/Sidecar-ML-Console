@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { SimilarityResponse } from '../api/types';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -70,13 +71,7 @@ export function SimilarityPanel() {
       </div>
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!imageA || !imageB || busy}>Compare</Button>
-        <Button
-          variant="ghost"
-          onClick={clear}
-          disabled={busy || (!imageA && !imageB && !result && !error)}
-        >
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!imageA && !imageB && !result && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

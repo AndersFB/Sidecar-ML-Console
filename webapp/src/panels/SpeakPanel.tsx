@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, audioEnvelopeToBlob } from '../api/client';
 import type { Voice } from '../api/types';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -103,9 +104,7 @@ export function SpeakPanel() {
           />
         </label>
         <Button onClick={() => void run()} disabled={busy || !text.trim()}>Synthesize</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!text && !audioUrl && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!text && !audioUrl && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { ModeTabs } from '../components/EffectControls';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { base64ToBlob } from '../utils/base64';
@@ -151,13 +152,7 @@ export function ImageGenPanel() {
         >
           {mode === 'generate' ? 'Generate' : 'Restyle'}
         </Button>
-        <Button
-          variant="ghost"
-          onClick={clear}
-          disabled={busy || (!prompt && !photo && images.length === 0 && !error)}
-        >
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!prompt && !photo && images.length === 0 && !error)} />
         {busy && <Spinner label="Generating on-device…" />}
       </div>
       {error && <ErrorBanner message={error} />}

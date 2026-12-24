@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MicRecorder } from '../utils/recorder';
 import { useCloseWhenUnavailable } from '../utils/useCloseWhenHidden';
+import { ConfirmButton } from './ConfirmButton';
 import { Button } from './Primitives';
 
 /** Recording grows ~11.5 MB of buffered audio per minute and keeps doing so
@@ -29,6 +30,8 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
   const startingRef = useRef(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
+  // The chosen audio was recorded here, so the browser has the only copy.
+  const [hasRecording, setHasRecording] = useState(false);
 
   // Panels remount this component (key bump) on Clear — without teardown an
   // in-progress recording would keep the mic live and buffering forever.
@@ -53,6 +56,7 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
       setRecording(false);
       const stamp = new Date().toISOString().slice(11, 19);
       setFileName(`recording-${stamp}.wav${autoStopped ? ' (auto-stopped at 5 min)' : ''}`);
+      setHasRecording(true);
       onAudio(blob, 'recording.wav');
     } catch (error) {
       recorder.discard();
@@ -118,13 +122,16 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
         <Button variant="ghost" onClick={() => inputRef.current?.click()}>
           Choose audio file
         </Button>
-        <Button
+        <ConfirmButton
           variant={recording ? 'danger' : 'ghost'}
           disabled={starting}
-          onClick={() => void toggleRecording()}
+          needed={hasRecording && !recording}
+          question="Replace the recording you have?"
+          confirmLabel="Yes, replace"
+          onConfirm={() => void toggleRecording()}
         >
           {recording ? '■ Stop recording' : '● Record microphone'}
-        </Button>
+        </ConfirmButton>
         {fileName && <span className="text-xs text-ink-3">{fileName}</span>}
       </div>
       <p className="text-xs text-ink-3">
@@ -143,6 +150,7 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
           event.target.value = '';
           if (file) {
             setFileName(file.name);
+            setHasRecording(false);
             onAudio(file, file.name);
           }
         }}

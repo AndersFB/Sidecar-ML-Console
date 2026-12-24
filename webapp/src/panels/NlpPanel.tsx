@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 import type { NlpAnalyzeResponse } from '../api/types';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, JsonViewer, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { usePersistentState } from '../utils/usePersistentState';
@@ -94,9 +95,7 @@ export function NlpPanel() {
       />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={busy || !text.trim()}>Analyze</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!text && !result && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!text && !result && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

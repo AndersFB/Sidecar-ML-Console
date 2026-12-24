@@ -27,6 +27,7 @@ describe('ErrorBoundary Reset when IndexedDB hangs', () => {
       </ErrorBoundary>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reset saved data' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
 
     await act(() => vi.advanceTimersByTimeAsync(IDB_CLEAR_TIMEOUT_MS - 1));
     expect(onReset).not.toHaveBeenCalled();

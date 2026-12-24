@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, envelopeToBlob } from '../api/client';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -63,9 +64,7 @@ export function PersonSegPanel() {
           <option value="accurate">Accurate</option>
         </select>
         <Button onClick={() => void run()} disabled={!image || busy}>Segment people</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!image && !resultUrl && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!image && !resultUrl && !error)} />
         {busy && <Spinner />}
       </div>
       {error && <ErrorBanner message={error} />}

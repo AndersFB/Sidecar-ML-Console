@@ -30,6 +30,7 @@ describe('ErrorBoundary', () => {
     );
     expect(screen.getByText('Something went wrong in the console.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reset saved data' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
 
     await waitFor(() => expect(onReset).toHaveBeenCalled());
     expect(localStorage.getItem('sidecar.chat.history')).toBeNull();

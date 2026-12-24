@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, CopyButton, ErrorBanner, Spinner, inputClass } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -122,13 +123,7 @@ export function TranslatePanel() {
           ))}
         </select>
         <Button onClick={() => void run()} disabled={busy || !text.trim() || samePair}>Translate</Button>
-        <Button
-          variant="ghost"
-          onClick={clear}
-          disabled={busy || (!text && result === null && !error)}
-        >
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!text && result === null && !error)} />
         {busy && <Spinner />}
       </div>
       {samePair && (

@@ -4,6 +4,7 @@ import type { BodyPoseResponse, HandPoseResponse } from '../api/types';
 import { ImageDropzone, releasePickedImage, revivePickedImage, type PickedImage } from '../components/ImageDropzone';
 import { Icon } from '../components/Icon';
 import { LiveCameraView } from '../components/LiveCameraView';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { drawImageWithPoints, drawPreviewUnavailable, drawSkeletons, placedJoints } from '../utils/overlay';
@@ -131,9 +132,7 @@ export function PosePanel() {
           )}
         </Button>
         {!live && (
-          <Button variant="ghost" onClick={clear} disabled={busy || (!image && !result && !error)}>
-            Clear
-          </Button>
+          <ClearButton onClear={clear} disabled={busy || (!image && !result && !error)} />
         )}
         {busy && <Spinner />}
       </div>

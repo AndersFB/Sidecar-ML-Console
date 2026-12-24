@@ -62,6 +62,7 @@ describe('ChatPanel (non-streaming)', () => {
     expect(await screen.findByText('Once')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 
     // Deltas still in flight must not crash or resurrect the cleared history.
     push('{"choices":[{"delta":{"content":" upon a time"}}]}');
@@ -266,6 +267,7 @@ describe('ChatPanel failures', () => {
     stream.push(delta('One'));
     expect(await screen.findByText('One')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 
     // The stream never ends on its own; only the abort frees the panel.
     await sendButtonBack();
@@ -293,6 +295,7 @@ describe('ChatPanel failures', () => {
     await sendMessage('slow question');
     await waitFor(() => expect(answer).toBeDefined());
     await userEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     answer();
 
     await sendButtonBack();
@@ -433,6 +436,7 @@ describe('ChatPanel cancelling a non-streaming request', () => {
     await sendMessage('slow question');
     await screen.findByRole('button', { name: 'Stop' });
     await userEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 
     await sendButtonBack();
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();

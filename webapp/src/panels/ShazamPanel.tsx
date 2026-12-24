@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api/client';
 import type { ShazamResponse } from '../api/types';
 import { AudioInput } from '../components/AudioInput';
+import { ClearButton } from '../components/ConfirmButton';
 import { Button, Card, ErrorBanner, Spinner } from '../components/Primitives';
 import { useConnection } from '../state/ConnectionContext';
 import { useLatestRequest } from '../utils/useLatestRequest';
@@ -43,9 +44,7 @@ export function ShazamPanel() {
       <AudioInput key={inputKey} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!audio || busy}>Identify song</Button>
-        <Button variant="ghost" onClick={clear} disabled={busy || (!audio && !result && !error)}>
-          Clear
-        </Button>
+        <ClearButton onClear={clear} disabled={busy || (!audio && !result && !error)} />
         {busy && <Spinner label="Matching…" />}
       </div>
       {error && <ErrorBanner message={error} />}
