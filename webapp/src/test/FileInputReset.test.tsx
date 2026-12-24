@@ -10,7 +10,7 @@ import { ImageDropzone } from '../components/ImageDropzone';
 describe('file inputs can pick the same file twice', () => {
   it('AudioInput empties its input after a pick', async () => {
     const onAudio = vi.fn();
-    render(<AudioInput onAudio={onAudio} />);
+    render(<AudioInput audio={null} onAudio={onAudio} />);
     const input = screen.getByTestId('audio-input') as HTMLInputElement;
     const file = new File(['RIFF'], 'clip.wav', { type: 'audio/wav' });
 

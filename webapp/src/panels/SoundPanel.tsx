@@ -39,7 +39,7 @@ export function SoundPanel() {
 
   return (
     <div className="flex flex-col gap-3">
-      <AudioInput key={inputKey} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
+      <AudioInput key={inputKey} audio={audio} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
       <div className="flex items-center gap-3">
         <Button onClick={() => void run()} disabled={!audio || busy}>Detect sounds</Button>
         <ClearButton onClear={clear} disabled={busy || (!audio && !result && !error)} />

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AudioInput } from '../components/AudioInput';
 import { ClearButton, ConfirmButton } from '../components/ConfirmButton';
@@ -65,24 +65,22 @@ describe('ConfirmButton', () => {
 });
 
 describe('AudioInput with a recording', () => {
-  it('asks before recording over it, but not over a chosen file', async () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks before recording over it, then hands the focus to Stop', async () => {
     const start = vi.spyOn(MicRecorder.prototype, 'start').mockResolvedValue();
-    vi.spyOn(MicRecorder.prototype, 'stop').mockResolvedValue(new Blob(['wav']));
-    vi.spyOn(MicRecorder.prototype, 'isRecording', 'get').mockReturnValue(true);
-    render(<AudioInput onAudio={() => {}} />);
-
+    render(<AudioInput audio={new Blob(['wav'])} onAudio={() => {}} />);
     await userEvent.click(button('● Record microphone'));
-    await userEvent.click(await screen.findByRole('button', { name: '■ Stop recording' }));
-    await userEvent.click(await screen.findByRole('button', { name: '● Record microphone' }));
-    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
     await userEvent.click(button('Yes, replace'));
-    expect(start).toHaveBeenCalledTimes(2);
-    await userEvent.click(await screen.findByRole('button', { name: '■ Stop recording' }));
+    expect(start).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(button('■ Stop recording')).toHaveFocus());
+  });
 
-    await screen.findByRole('button', { name: '● Record microphone' });
-    await userEvent.upload(screen.getByTestId('audio-input'), new File(['x'], 'clip.wav', { type: 'audio/wav' }));
+  it('does not ask over a chosen file, which the user still has', async () => {
+    const start = vi.spyOn(MicRecorder.prototype, 'start').mockResolvedValue();
+    render(<AudioInput audio={new File(['x'], 'clip.wav')} onAudio={() => {}} />);
     await userEvent.click(button('● Record microphone'));
-    expect(start).toHaveBeenCalledTimes(3);
-    vi.restoreAllMocks();
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });

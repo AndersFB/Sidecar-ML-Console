@@ -36,14 +36,17 @@ export function ConfirmButton({
     if (asking && !open) setAsking(false);
   }, [asking, open]);
 
-  // Cancel removes the focused button; give the keyboard its place back.
+  // An answer removes the focused button; give the keyboard its place back,
+  // once the trigger can take it, unless the focus has moved on by then.
   useEffect(() => {
-    if (open || !returnFocusRef.current) return;
+    if (open || disabled || !returnFocusRef.current) return;
     returnFocusRef.current = false;
-    triggerRef.current?.querySelector('button')?.focus();
-  }, [open]);
+    if (document.activeElement === document.body) {
+      triggerRef.current?.querySelector('button')?.focus();
+    }
+  }, [open, disabled]);
 
-  const cancel = () => {
+  const close = () => {
     returnFocusRef.current = true;
     setAsking(false);
   };
@@ -55,21 +58,21 @@ export function ConfirmButton({
         aria-label={question}
         className="inline-flex flex-wrap items-center gap-2"
         onKeyDown={(event) => {
-          if (event.key === 'Escape') cancel();
+          if (event.key === 'Escape') close();
         }}
       >
         <span className="text-sm text-ink-2">{question}</span>
         <Button
           variant="danger"
           onClick={() => {
-            setAsking(false);
+            close();
             onConfirm();
           }}
         >
           {confirmLabel}
         </Button>
         {/* Focused, so a double click or Enter can't confirm by accident. */}
-        <Button variant="ghost" onClick={cancel} autoFocus>Cancel</Button>
+        <Button variant="ghost" onClick={close} autoFocus>Cancel</Button>
       </span>
     );
   }

@@ -19,7 +19,14 @@ export function micErrorMessage(error: unknown, secureContext: boolean): string 
 }
 
 /** File upload + microphone recording (encoded to WAV client-side). */
-export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) => void }) {
+export function AudioInput({ audio, onAudio }: {
+  /** What the panel holds now, also when it was restored after a reload. */
+  audio: Blob | null;
+  onAudio: (audio: Blob, name: string) => void;
+}) {
+  // A chosen file is a File (IndexedDB keeps the type); a plain Blob was
+  // recorded here, so the panel has the only copy.
+  const hasRecording = audio !== null && !(audio instanceof File);
   const inputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MicRecorder | null>(null);
   const autoStopRef = useRef<number | null>(null);
@@ -30,8 +37,6 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
   const startingRef = useRef(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
-  // The chosen audio was recorded here, so the browser has the only copy.
-  const [hasRecording, setHasRecording] = useState(false);
 
   // Panels remount this component (key bump) on Clear — without teardown an
   // in-progress recording would keep the mic live and buffering forever.
@@ -56,7 +61,6 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
       setRecording(false);
       const stamp = new Date().toISOString().slice(11, 19);
       setFileName(`recording-${stamp}.wav${autoStopped ? ' (auto-stopped at 5 min)' : ''}`);
-      setHasRecording(true);
       onAudio(blob, 'recording.wav');
     } catch (error) {
       recorder.discard();
@@ -150,7 +154,6 @@ export function AudioInput({ onAudio }: { onAudio: (audio: Blob, name: string) =
           event.target.value = '';
           if (file) {
             setFileName(file.name);
-            setHasRecording(false);
             onAudio(file, file.name);
           }
         }}

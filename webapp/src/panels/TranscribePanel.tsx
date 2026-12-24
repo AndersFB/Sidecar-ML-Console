@@ -58,7 +58,7 @@ export function TranscribePanel() {
 
   return (
     <div className="flex flex-col gap-3">
-      <AudioInput key={inputKey} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
+      <AudioInput key={inputKey} audio={audio} onAudio={(blob) => { invalidate(); setAudio(blob); setResult(null); }} />
       <div className="flex items-center gap-3">
         <input
           className={`${inputClass} w-28`}

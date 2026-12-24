@@ -250,6 +250,7 @@ export function VoiceFxPanel() {
         <>
           <AudioInput
             key={inputKey}
+            audio={audio}
             onAudio={(blob) => {
               invalidate();
               setAudio(blob);
@@ -290,7 +291,7 @@ export function VoiceFxPanel() {
             Transcribes the clip and speaks it back through a system voice — a
             genuinely different speaker, at the cost of the original prosody.
           </p>
-          <AudioInput key={`r${inputKey}`} onAudio={(blob) => { invalidate(); setAudio(blob); setRespeak(null); }} />
+          <AudioInput key={`r${inputKey}`} audio={audio} onAudio={(blob) => { invalidate(); setAudio(blob); setRespeak(null); }} />
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Voice">
               <select
