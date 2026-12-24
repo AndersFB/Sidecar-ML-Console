@@ -27,9 +27,6 @@ export default defineConfig({
     // failed with "Cannot read properties of undefined (reading 'clear')".
     // Node only knows the flag from 22.4 and refuses to start with an
     // unknown one, so pass it only where it exists.
-    poolOptions: {
-      forks: { execArgv: webStorageOff },
-      threads: { execArgv: webStorageOff },
-    },
+    execArgv: webStorageOff,
   },
 });
